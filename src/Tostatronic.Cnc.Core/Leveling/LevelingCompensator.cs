@@ -64,6 +64,13 @@ public sealed class LevelingCompensator
     private bool IsRipple(int target) =>
         _lastDir != 0 && Math.Abs(target - _applied) == 1 && Math.Sign(target - _applied) != _lastDir;
 
+    /// <summary>
+    /// Compensador nuevo con el mismo mapa y la misma holgura, sin nada aplicado: para cuando Z0 se
+    /// vuelve a fijar tocando el cobre en X0 Y0 (la referencia del mapa) a mitad del trabajo, como
+    /// en el cambio de herramienta automático. Equivale a empezar el trabajo desde ahí.
+    /// </summary>
+    public LevelingCompensator Fresh() => new(_map, _backlash);
+
     /// <summary>Regresa a pendientes los extras de comandos que nunca llegaron a la máquina.</summary>
     public void ReturnUnsent(long extraSteps) => _pending += extraSteps;
 }

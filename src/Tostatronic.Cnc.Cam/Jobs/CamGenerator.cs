@@ -121,7 +121,7 @@ internal readonly struct WorkFrame
 /// <summary>
 /// Genera las trayectorias de una cara igual que pcb_cnc.py: aislamiento = N offsets del
 /// cobre unido (tool/2 + k·step) con esquinas redondas y simplificación de 0.01 mm, anillos
-/// ordenados por cercanía; barrenos agrupados por broca (0.8 / 1.0 / 1.2) o broca única;
+/// ordenados por cercanía; barrenos agrupados por su diámetro real (un archivo por cada diámetro del taladro) o broca única;
 /// contorno por fuera de la placa en pasadas de profundidad. La cara inferior sale en
 /// espejo X (X0 Y0 = esquina inferior izquierda VISTA DESDE EL COBRE). Si la placa no cabe
 /// en el recorrido de la máquina pero sí girada, se gira 90° (como detector_cnc.py).
@@ -215,15 +215,35 @@ public static class CamGenerator
 
         // ---- archivos ----
         string baseName = board.Name + (face == BoardFace.Top ? "_top" : "") + (rotate ? "_girada" : "");
-        result.Files.Add(($"{baseName}_1_aislamiento.nc", GCodeEmitter.Isolation(result, p)));
-        foreach (var (bit, pts) in result.DrillGroups)
+        if (p.SingleFile)
         {
-            string bitText = bit.ToString("0.0#", CultureInfo.InvariantCulture).Replace('.', '_');
-            result.Files.Add(($"{baseName}_2_barrenos_{bitText}mm.nc", GCodeEmitter.Drill(result, bit, pts, p)));
+            // aislamiento + barrenos con cambios de herramienta (M6); el contorno, aparte
+            result.Files.Add(($"{baseName}{CamResult.SingleFileSuffix}", GCodeEmitter.Combined(result, p)));
+        }
+        else
+        {
+            result.Files.Add(($"{baseName}_1_aislamiento.nc", GCodeEmitter.Isolation(result, p)));
+            foreach (var (bit, pts) in result.DrillGroups)
+            {
+                result.Files.Add(($"{baseName}_2_barrenos_{BitFileText(bit)}mm.nc", GCodeEmitter.Drill(result, bit, pts, p)));
+            }
         }
         if (result.Contour.Count > 0)
             result.Files.Add(($"{baseName}_3_contorno.nc", GCodeEmitter.Contour(result, p)));
         return result;
+    }
+
+    /// <summary>
+    /// Solo el aislamiento de un resultado, con su nombre de archivo de siempre: para el repaso de
+    /// pistas cuando se generó el archivo único (que también trae los barrenos y sus M6).
+    /// </summary>
+    public static (string FileName, string Content) IsolationFile(CamResult r, CamPreset p)
+    {
+        string first = r.Files.Count > 0 ? r.Files[0].FileName : r.BoardName + CamResult.SingleFileSuffix;
+        string name = first.EndsWith(CamResult.SingleFileSuffix, StringComparison.OrdinalIgnoreCase)
+            ? first[..^CamResult.SingleFileSuffix.Length] + "_1_aislamiento.nc"
+            : first;
+        return (name, GCodeEmitter.Isolation(r, p));
     }
 
     private static string F(double v, string fmt) => v.ToString(fmt, CultureInfo.InvariantCulture);
@@ -333,17 +353,27 @@ public static class CamGenerator
 
     // ---- barrenos ----
 
-    /// <summary>Broca para un diámetro de diseño, como pcb_cnc.py: &lt;1.0 → 0.8, &lt;1.2 → 1.0, resto → 1.2.</summary>
-    public static double BitFor(double designDiameter) =>
-        designDiameter < 1.0 ? 0.8 : designDiameter < 1.2 ? 1.0 : 1.2;
+    /// <summary>
+    /// Broca para un diámetro de diseño: el MISMO diámetro que trae el archivo de taladro, redondeado a
+    /// milésimas (para que 0.0394" = 1.00076 mm y 1.000 mm sean la misma broca). Hasta la versión 1.1.0
+    /// se agrupaba a 0.8 / 1.0 / 1.2 (&lt;1.0 → 0.8, &lt;1.2 → 1.0, resto → 1.2); desde la 1.2.0 cada
+    /// diámetro del diseño sale con su propia broca y su propio archivo.
+    /// </summary>
+    public static double BitFor(double designDiameter) => Math.Round(designDiameter, 3);
+
+    /// <summary>Diámetro de broca como se muestra al usuario: "0.8", "0.85", "0.889", "1.0".</summary>
+    public static string BitText(double bit) => bit.ToString("0.0##", CultureInfo.InvariantCulture);
+
+    /// <summary>Diámetro de broca para el nombre del archivo: "0_8", "0_889".</summary>
+    public static string BitFileText(double bit) => BitText(bit).Replace('.', '_');
 
     private static Dictionary<double, List<PointD>> GroupDrills(BoardModel board, WorkFrame frame, CamPreset p, CamOptions o)
     {
         var groups = new Dictionary<double, List<PointD>>();
-        // los del diseño se agrupan por broca; los agregados van con la broca de su diámetro exacto
-        foreach (var (hole, extra) in board.Drills.Select(h => (h, false)).Concat(o.ExtraDrills.Select(h => (h, true))))
+        // cada barreno va con la broca de su diámetro real (los del diseño y los agregados)
+        foreach (var hole in board.Drills.Concat(o.ExtraDrills))
         {
-            double bit = p.DrillSingleBit ? p.DrillSingleBitMm : extra ? Math.Round(hole.Diameter, 2) : BitFor(hole.Diameter);
+            double bit = p.DrillSingleBit ? p.DrillSingleBitMm : BitFor(hole.Diameter);
             var pt = frame.Map(Geo.Pt(hole.X, hole.Y));
             if (!groups.TryGetValue(bit, out var list))
                 groups[bit] = list = new List<PointD>();

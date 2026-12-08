@@ -204,7 +204,7 @@ public class AltiumGerberTests
         var plano = CamGenerator.Generate(board, BoardFace.Top, p, new CamOptions { TravelXMm = 100, TravelYMm = 140 });
         Assert.False(plano.Rotated);
         Assert.True(plano.FitsMachine);
-        var holes = plano.DrillGroups[0.8];
+        var holes = plano.DrillGroups[0.889]; // 0.035" tal cual, ya no se agrupa a 0.8
         // pad A: x = 25.4 − (0.969"·25.4 − 2) = 2.787, y igual; pad B 2.54 más a la derecha
         Assert.Contains(holes, q => Math.Abs(q.x - 2.787) < 0.01 && Math.Abs(q.y - 2.787) < 0.01);
         Assert.Contains(holes, q => Math.Abs(q.x - 5.327) < 0.01 && Math.Abs(q.y - 2.787) < 0.01);
@@ -218,7 +218,7 @@ public class AltiumGerberTests
         Assert.Equal(h, auto.WidthMm, 6);
         Assert.Equal(w, auto.HeightMm, 6);
         // giro horario: (x, y) → (y, W − x)
-        var girados = auto.DrillGroups[0.8];
+        var girados = auto.DrillGroups[0.889];
         Assert.Contains(girados, q => Math.Abs(q.x - 2.787) < 0.01 && Math.Abs(q.y - (w - 2.787)) < 0.01);
         Assert.Contains(girados, q => Math.Abs(q.x - 2.787) < 0.01 && Math.Abs(q.y - (w - 5.327)) < 0.01);
         Assert.Contains("_girada_", auto.Files[0].FileName);

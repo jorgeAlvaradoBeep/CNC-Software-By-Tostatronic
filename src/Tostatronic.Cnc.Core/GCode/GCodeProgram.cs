@@ -116,6 +116,15 @@ public sealed class GCodeStream
         CurrentSourceIndex = 0;
     }
 
+    /// <summary>La línea que devolverá <see cref="Next"/>, sin consumirla (null al final). Un ciclo de
+    /// taladrado se ve sin expandir.</summary>
+    public GCodeLine? Peek()
+    {
+        if (_pendingExpansion.Count > 0)
+            return _pendingExpansion.Peek();
+        return _index < _program.Lines.Count ? _program.Lines[_index] : null;
+    }
+
     public GCodeLine? Next()
     {
         if (_pendingExpansion.Count > 0)

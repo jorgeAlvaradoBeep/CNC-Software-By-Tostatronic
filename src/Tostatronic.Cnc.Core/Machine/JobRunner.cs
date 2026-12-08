@@ -31,6 +31,7 @@ public sealed class JobRunner : IJobInfo
     private double _feed = 170.0;        // F modal, como Wegstr
     private string _lastCommand = "";
     private bool _programSpindle;        // lo que el G-code quiere del husillo (M3/M5)
+    private bool _toolChangeHandled;     // el último M6 ya pausó/cambió: un M0 inmediato no vuelve a pausar
 
     // compensación de altura: extras de Z por comando en el buffer y total ya confirmado,
     // para poder convertir entre posición nominal y posición de máquina (contadores)
@@ -244,15 +245,38 @@ public sealed class JobRunner : IJobInfo
                 break;
             case "M00":
             {
+                if (_lastCommand == "M06" && _toolChangeHandled)
+                {
+                    // "M6 / M0" de otros CAM: el M6 ya hizo el cambio (con su pausa); no pausar dos veces
+                    _m.RaiseLog("M0 tras el M6: el cambio de herramienta ya se hizo; se continúa.");
+                    break;
+                }
                 await FlushAsync(estop).ConfigureAwait(false);
-                string msg = _lastCommand == "M06"
-                    ? "Cambia la herramienta y presiona INICIO para continuar."
+                bool toolChange = _lastCommand == "M06";
+                string msg = toolChange
+                    ? ToolPrefix(line) + "Cambia la herramienta y presiona INICIO para continuar."
                     : "Paro del programa (M0). Presiona INICIO para continuar.";
-                await PausePointAsync(estop, toolMessage: msg).ConfigureAwait(false);
+                await PausePointAsync(estop, toolMessage: msg, toolChange: toolChange).ConfigureAwait(false);
                 break;
             }
             case "M06":
-                break; // el aviso lo da el M0 que sigue, como en Wegstr
+                _toolChangeHandled = false;
+                if (_m.Settings.AutoToolChange)
+                {
+                    await AutoToolChangeAsync(line, estop).ConfigureAwait(false);
+                    _toolChangeHandled = true;
+                }
+                else if (_stream.Peek()?.Command != "M00")
+                {
+                    // M6 sin M0 detrás (como el archivo único del generador de PCB): pausa igual que
+                    // un M0 de cambio de herramienta; Z0 se fija a mano. Con M0 detrás, avisa el M0.
+                    await FlushAsync(estop).ConfigureAwait(false);
+                    await PausePointAsync(estop,
+                        toolMessage: ToolPrefix(line) + "Cambia la herramienta, fija Z0 a mano y presiona INICIO para continuar.",
+                        toolChange: true).ConfigureAwait(false);
+                    _toolChangeHandled = true;
+                }
+                break;
             case "M47":
                 await FlushAsync(estop).ConfigureAwait(false);
                 _stream.Rewind();
@@ -396,10 +420,13 @@ public sealed class JobRunner : IJobInfo
     }
 
     /// <summary>
-    /// Punto de pausa: vacía el buffer, apaga el husillo si es paro, suelta la actividad para
-    /// permitir jog/GO ZERO, espera Reanudar y, si la máquina se movió, regresa a la posición.
+    /// Punto de pausa: vacía el buffer, apaga el husillo si es paro o cambio de herramienta
+    /// manual, suelta la actividad para permitir jog/GO ZERO, espera Reanudar y, si la máquina se
+    /// movió, regresa a la posición (contadores de la PC: si en la pausa se fijó un Z0 nuevo, la
+    /// Z de regreso es la misma altura pero sobre ese Z0 nuevo).
     /// </summary>
-    private async Task PausePointAsync(CancellationToken estop, bool flush = true, string? toolMessage = null)
+    private async Task PausePointAsync(CancellationToken estop, bool flush = true, string? toolMessage = null,
+                                       bool toolChange = false)
     {
         if (flush)
             await FlushAsync(estop).ConfigureAwait(false);
@@ -410,6 +437,16 @@ public sealed class JobRunner : IJobInfo
         var pausedAt = _m.Position;
         _elapsed.Stop();
         WaitMessage = toolMessage;
+
+        if (toolChange && !asStop && _m.SpindleOn)
+        {
+            // para cambiar la herramienta el husillo tiene que estar parado; _programSpindle se
+            // conserva para encenderlo de nuevo al reanudar
+            _m.SetSpindleFlag(false);
+            try { await SendSpindlePacketAsync(estop).ConfigureAwait(false); }
+            catch (MachineTimeoutException) { }
+            catch (JobInterruptedException) { }
+        }
 
         if (asStop)
         {
@@ -446,12 +483,17 @@ public sealed class JobRunner : IJobInfo
 
         if (_discarded) throw new OperationCanceledException();
 
-        // si la máquina se movió durante la pausa, regresar (XY primero, luego Z)
+        // si la máquina se movió durante la pausa, regresar: si quedó más abajo que donde se
+        // pausó, primero sube Z y luego XY (no arrastrar la herramienta sobre la placa, p. ej.
+        // tras fijar Z0 a mano en un cambio de herramienta); si quedó igual o más arriba, XY
+        // primero y luego Z
         if (_m.Position != pausedAt)
         {
             _m.SetStatus(MachineStatus.Regresando);
-            var xy = pausedAt with { Z = _m.Position.Z };
-            var r1 = await _m.PlannedMoveAsync(xy, PacketEncoder.MoveHeader, estop).ConfigureAwait(false);
+            var first = _m.Position.Z < pausedAt.Z
+                ? _m.Position with { Z = pausedAt.Z }
+                : pausedAt with { Z = _m.Position.Z };
+            var r1 = await _m.PlannedMoveAsync(first, PacketEncoder.MoveHeader, estop).ConfigureAwait(false);
             if (r1 == null)
                 await _m.PlannedMoveAsync(pausedAt, PacketEncoder.MoveHeader, estop).ConfigureAwait(false);
             _gen = NominalFromMachine(_m.Position);
@@ -462,9 +504,211 @@ public sealed class JobRunner : IJobInfo
         {
             _m.SetSpindleFlag(true);
             await SendSpindlePacketAsync(estop).ConfigureAwait(false);
+            if (toolChange)
+                await SpindleDelayAsync(estop).ConfigureAwait(false);
         }
 
         _m.SetStatus(MachineStatus.Ejecutando);
         _elapsed.Start();
+    }
+
+    // ---- cambio de herramienta automático (M6 con AutoToolChange) ----
+
+    /// <summary>"CAMBIO DE HERRAMIENTA: broca 0.9 mm - 10 barrenos. " si el G-code trae ese comentario.</summary>
+    private string ToolPrefix(GCodeLine line) =>
+        ToolChangeText.Describe(_program, line.SourceIndex) is string t ? t + ". " : "";
+
+    /// <summary>Espera de husillo (parar o tomar velocidad): <see cref="Config.MachineSettings.GrblSpindleSpinUpS"/>.</summary>
+    private Task SpindleDelayAsync(CancellationToken estop)
+    {
+        double s = Math.Clamp(_m.Settings.GrblSpindleSpinUpS, 0, 30);
+        return s > 0 ? Task.Delay(TimeSpan.FromSeconds(s), estop) : Task.CompletedTask;
+    }
+
+    private bool StopFlag() => _stopRequested;
+
+    /// <summary>
+    /// M6 con cambio automático: (1) vacía el buffer, apaga el husillo y espera a que pare;
+    /// (2) sube SOLO Z a la altura de cambio sobre el Z0 vigente (si ya está más arriba no baja);
+    /// (3) queda en EsperandoHerramienta con la actividad suelta (se puede mover a mano);
+    /// (4) con INICIO, y el husillo apagado: si Z quedó por debajo de la altura de cambio sube
+    /// primero, va a X0 Y0 a esa altura, baja con la sonda (0x3F) como máximo la altura actual +
+    /// <see cref="Config.MachineSettings.ToolChangeProbeExtraMm"/>, y al toque fija Z0 en el contacto
+    /// (como la referencia de la calibración), sube a la Z segura, enciende el husillo, espera
+    /// que tome velocidad y sigue con la línea siguiente desde ahí (no regresa a donde se pausó:
+    /// la referencia de Z cambió). (5) Sin contacto, botón físico, sobrecarga, PARADA o falta de
+    /// señal: no sigue el programa; vuelve a esperar para reintentar con INICIO.
+    /// </summary>
+    private async Task AutoToolChangeAsync(GCodeLine line, CancellationToken estop)
+    {
+        var s = _m.Settings;
+        string what = ToolChangeText.Describe(_program, line.SourceIndex) ?? "Cambio de herramienta (M6)";
+        string message = what + ". Cambia la herramienta, conecta la pinza de la sonda y pulsa INICIO: " +
+                         "la máquina irá a X0 Y0 y tocará el cobre para fijar Z0.";
+        long changeZ = s.StepsFromMm(Axis.Z, Math.Max(0, s.ToolChangeZMm));
+        bool asStop = false;
+
+        await FlushAsync(estop).ConfigureAwait(false);
+        _m.RaiseLog($"{what}: se apaga el husillo y Z sube a {s.ToolChangeZMm:0.###} mm.");
+        try
+        {
+            // 1) husillo apagado y parado
+            _programSpindle = false;
+            _m.SetSpindleFlag(false);
+            await SendSpindlePacketAsync(estop).ConfigureAwait(false);
+            await SpindleDelayAsync(estop).ConfigureAwait(false);
+            // 2) solo Z, a la altura de cambio (nunca bajar)
+            if (_m.Position.Z < changeZ)
+                await _m.CalibrationMoveAsync(_m.Position with { Z = changeZ }, estop, StopFlag).ConfigureAwait(false);
+        }
+        catch (Exception ex) when (ex is JobInterruptedException or ProbeAbortException or MachineTimeoutException)
+        {
+            asStop = ex is not MachineTimeoutException;
+            message = ToolChangeFailure(ex) + " " + message;
+        }
+
+        while (true)
+        {
+            // 3) esperar el cambio
+            await WaitForToolAsync(message, asStop, estop).ConfigureAwait(false);
+            try
+            {
+                // 4) X0 Y0, toque y Z0
+                await ProbeNewToolAsync(changeZ, estop).ConfigureAwait(false);
+                break;
+            }
+            catch (ToolProbeMissException)
+            {
+                asStop = false;
+                message = "La sonda no tocó el cobre en X0 Y0: revisa la pinza y pulsa INICIO para reintentar " +
+                          "(PARADA o PARO DE EMERGENCIA para no seguir).";
+                try
+                {
+                    // sin contacto la herramienta está libre: se sube de nuevo a la altura de cambio
+                    if (_m.Position.Z < changeZ)
+                        await _m.CalibrationMoveAsync(_m.Position with { Z = changeZ }, estop, StopFlag).ConfigureAwait(false);
+                }
+                catch (Exception ex) when (ex is JobInterruptedException or ProbeAbortException or MachineTimeoutException)
+                {
+                    asStop = ex is not MachineTimeoutException;
+                    message = ToolChangeFailure(ex) + " " + message;
+                }
+            }
+            catch (Exception ex) when (ex is JobInterruptedException or ProbeAbortException or MachineTimeoutException)
+            {
+                asStop = ex is not MachineTimeoutException;
+                message = ToolChangeFailure(ex) + " El programa no sigue. " + what +
+                          ": pulsa INICIO para repetir el toque en X0 Y0.";
+            }
+        }
+
+        _m.SetStatus(MachineStatus.Ejecutando);
+        _elapsed.Start();
+    }
+
+    private static string ToolChangeFailure(Exception ex) => ex switch
+    {
+        MachineTimeoutException => "La máquina no envió la señal durante el cambio de herramienta.",
+        _ => ex.Message,
+    };
+
+    /// <summary>Sin contacto de la sonda dentro de la bajada máxima.</summary>
+    private sealed class ToolProbeMissException : Exception { }
+
+    /// <summary>
+    /// Espera a que el usuario cambie la herramienta: husillo apagado, estado EsperandoHerramienta
+    /// (o Detenido si fue por PARADA/botón/sobrecarga), aviso visible y actividad suelta para
+    /// mover a mano. INICIO la termina (también tras PARADA); paro de emergencia la cancela.
+    /// </summary>
+    private async Task WaitForToolAsync(string message, bool asStop, CancellationToken estop)
+    {
+        _pauseRequested = false;
+        _stopRequested = false;
+        _elapsed.Stop();
+        if (_m.SpindleOn)
+        {
+            _m.SetSpindleFlag(false);
+            try { await SendSpindlePacketAsync(estop).ConfigureAwait(false); }
+            catch (MachineTimeoutException) { }
+            catch (JobInterruptedException) { }
+        }
+        WaitMessage = message;
+        _m.SetStatus(asStop ? MachineStatus.Detenido : MachineStatus.EsperandoHerramienta);
+        _m.RaiseWarning(message);
+        _m.RaiseChanged();
+
+        _resumeSignal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _holdsActivity = false;
+        _m.ReleaseActivity();
+        try
+        {
+            await _resumeSignal.Task.WaitAsync(estop).ConfigureAwait(false);
+        }
+        finally
+        {
+            _resumeSignal = null;
+            WaitMessage = null;
+        }
+        await _m.AcquireActivityAsync(estop).ConfigureAwait(false);
+        _holdsActivity = true;
+        if (_discarded) throw new OperationCanceledException();
+        // INICIO después de PARADA = seguir con el cambio
+        _pauseRequested = false;
+        _stopRequested = false;
+    }
+
+    /// <summary>Paso 4 del cambio automático. Lanza <see cref="ToolProbeMissException"/> si no tocó.</summary>
+    private async Task ProbeNewToolAsync(long changeZ, CancellationToken estop)
+    {
+        var s = _m.Settings;
+        _m.SetStatus(MachineStatus.Regresando);
+        _m.SetSpindleFlag(false);
+
+        // si durante la espera se bajó Z, primero subir (solo Z) a la altura de cambio
+        if (_m.Position.Z < changeZ)
+            await _m.CalibrationMoveAsync(_m.Position with { Z = changeZ }, estop, StopFlag).ConfigureAwait(false);
+        // a X0 Y0 sin bajar
+        await _m.CalibrationMoveAsync(_m.Position with { X = 0, Y = 0 }, estop, StopFlag).ConfigureAwait(false);
+
+        // bajar con la sonda: como máximo hasta ToolChangeProbeExtraMm por debajo del Z0 anterior
+        long extra = s.StepsFromMm(Axis.Z, Math.Max(0, s.ToolChangeProbeExtraMm));
+        long bottom = -extra;
+        _m.RaiseLog($"Buscando el cobre en X0 Y0 con la sonda (baja hasta {s.MmFromSteps(Axis.Z, bottom):0.###} mm).");
+        var reply = await _m.PlannedMoveAsync(_m.Position with { Z = bottom }, PacketEncoder.ProbeHeader, estop, StopFlag)
+            .ConfigureAwait(false);
+        if (reply == null)
+            throw new ToolProbeMissException();
+        if (reply.Value.Kind != MachineNotification.ProbeTouch)
+        {
+            _m.SetSpindleFlag(false);
+            throw new JobInterruptedException(reply.Value.Kind == MachineNotification.Released
+                ? "Máquina liberada con el botón físico durante el cambio de herramienta."
+                : "Husillo sobrecargado durante el cambio de herramienta.");
+        }
+
+        // toque: Z0 en el contacto, igual que la referencia de la calibración
+        _m.SetZZeroAtProbeContact();
+        _m.RaiseLog("Herramienta nueva: Z0 fijado al tocar el cobre en X0 Y0.");
+
+        long retract = s.StepsFromMm(Axis.Z, Math.Max(0.5, s.ToolChangeRetractMm));
+        await _m.CalibrationMoveAsync(_m.Position with { Z = retract }, estop, StopFlag).ConfigureAwait(false);
+
+        // la posición nominal vuelve a empezar aquí: misma XY, Z sobre el Z0 nuevo, y el mapa de
+        // alturas (referido al toque en X0 Y0) se aplica de nuevo desde cero
+        _buffer.Clear();
+        _bufferExtras.Clear();
+        _ackedExtraZ = 0;
+        _lev = _lev?.Fresh();
+        _gen = _m.Position;
+        _planner.Reset();
+
+        // husillo encendido y a velocidad antes de seguir
+        _m.SetStatus(MachineStatus.Ejecutando);
+        _programSpindle = true;
+        _m.SetSpindleFlag(true);
+        await SendSpindlePacketAsync(estop).ConfigureAwait(false);
+        await SpindleDelayAsync(estop).ConfigureAwait(false);
+        if (_stopRequested)
+            throw new JobInterruptedException("Cambio de herramienta detenido con PARADA.");
     }
 }

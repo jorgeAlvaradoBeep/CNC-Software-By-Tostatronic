@@ -35,6 +35,7 @@ public sealed class GrblJob : IJobInfo
     private string _lastCommand = "";
     private bool _programSpindle;
     private double _programRpm;
+    private bool _toolChangeHandled;      // el último M6 ya pausó/cambió: un M0 inmediato no vuelve a pausar
 
     private LevelingMap? _map;
     private double _lastOff;
@@ -329,14 +330,34 @@ public sealed class GrblJob : IJobInfo
                 break;
             case "M00":
             {
+                if (_lastCommand == "M06" && _toolChangeHandled)
+                {
+                    // "M6 / M0" de otros CAM: el M6 ya hizo el cambio; no pausar dos veces
+                    _m.RaiseLog("M0 tras el M6: el cambio de herramienta ya se hizo; se continúa.");
+                    break;
+                }
                 string msg = _lastCommand == "M06"
-                    ? "Cambia la herramienta y presiona INICIO para continuar."
+                    ? ToolPrefix(line) + "Cambia la herramienta y presiona INICIO para continuar."
                     : "Paro del programa (M0). Presiona INICIO para continuar.";
                 await ToolWaitAsync(msg, ct).ConfigureAwait(false);
                 break;
             }
             case "M06":
-                break; // el aviso lo da el M0 que sigue
+                _toolChangeHandled = false;
+                if (_m.Settings.AutoToolChange)
+                {
+                    await AutoToolChangeAsync(line, ct).ConfigureAwait(false);
+                    _toolChangeHandled = true;
+                }
+                else if (_stream.Peek()?.Command != "M00")
+                {
+                    // M6 sin M0 detrás (archivo único del generador de PCB): pausa como un M0 de
+                    // cambio de herramienta; Z0 se fija a mano. Con M0 detrás, avisa el M0.
+                    await ToolWaitAsync(ToolPrefix(line) + "Cambia la herramienta, fija Z0 a mano y presiona INICIO para continuar.", ct)
+                        .ConfigureAwait(false);
+                    _toolChangeHandled = true;
+                }
+                break;
             case "M47":
                 await _m.SyncAsync(ct).ConfigureAwait(false);
                 _stream.Rewind();
@@ -406,27 +427,7 @@ public sealed class GrblJob : IJobInfo
         _m.SetSpindleFlag(false);
         var at = await _m.FreshStatusAsync(ct).ConfigureAwait(false);
 
-        _elapsed.Stop();
-        WaitMessage = message;
-        _m.SetStatus(MachineStatus.EsperandoHerramienta);
-        _m.RaiseWarning(message);
-
-        var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _resumeSignal = signal;
-        _holdsActivity = false;
-        _m.ReleaseActivity();
-        try
-        {
-            await signal.Task.WaitAsync(ct).ConfigureAwait(false);
-        }
-        finally
-        {
-            _resumeSignal = null;
-            WaitMessage = null;
-        }
-        await _m.AcquireActivityAsync(ct).ConfigureAwait(false);
-        _holdsActivity = true;
-        if (_discarded || _stopRequested) throw new OperationCanceledException();
+        await WaitForUserAsync(message, ct).ConfigureAwait(false);
 
         await SendAsync("G90", ct).ConfigureAwait(false);
         var now = await _m.FreshStatusAsync(ct).ConfigureAwait(false);
@@ -452,5 +453,154 @@ public sealed class GrblJob : IJobInfo
         if (_programSpindle)
             await SpindleOnAsync(_programRpm, spinUp: true, ct).ConfigureAwait(false);
         _elapsed.Start();
+    }
+
+    /// <summary>
+    /// Espera a que el usuario pulse INICIO con la máquina quieta: estado EsperandoHerramienta,
+    /// aviso visible y la actividad suelta (jog, IR A POSICIÓN, ceros y DESBLOQUEAR funcionan).
+    /// PARADA o paro de emergencia la cancelan (el trabajo termina).
+    /// </summary>
+    private async Task WaitForUserAsync(string message, CancellationToken ct)
+    {
+        _elapsed.Stop();
+        WaitMessage = message;
+        _m.SetStatus(MachineStatus.EsperandoHerramienta);
+        _m.RaiseWarning(message);
+
+        var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _resumeSignal = signal;
+        _holdsActivity = false;
+        _m.ReleaseActivity();
+        try
+        {
+            await signal.Task.WaitAsync(ct).ConfigureAwait(false);
+        }
+        finally
+        {
+            _resumeSignal = null;
+            WaitMessage = null;
+        }
+        await _m.AcquireActivityAsync(ct).ConfigureAwait(false);
+        _holdsActivity = true;
+        if (_discarded || _stopRequested) throw new OperationCanceledException();
+    }
+
+    // ---- cambio de herramienta automático (M6 con AutoToolChange) ----
+
+    /// <summary>"CAMBIO DE HERRAMIENTA: broca 0.9 mm - 10 barrenos. " si el G-code trae ese comentario.</summary>
+    private string ToolPrefix(GCodeLine line) =>
+        ToolChangeText.Describe(_program, line.SourceIndex) is string t ? t + ". " : "";
+
+    /// <summary>
+    /// M6 con cambio automático: (1) espera a que GRBL vacíe la cola, apaga el husillo (M5) y
+    /// espera a que pare (G4); (2) sube SOLO Z a la altura de cambio en coordenadas de trabajo
+    /// (si ya está más arriba no baja); (3) queda en EsperandoHerramienta con la máquina libre;
+    /// (4) con INICIO, husillo apagado: si Z quedó más abajo sube primero, va a X0 Y0 a esa
+    /// altura, sondea con G38.3 (rápido y luego lento, como la calibración) como máximo la altura
+    /// actual + <see cref="Config.MachineSettings.ToolChangeProbeExtraMm"/>, deja Z0 de trabajo en el
+    /// contacto (G53 G0 al contacto + G10 L20 P0 Z0), sube a la Z segura, enciende el husillo con
+    /// su espera y sigue con la línea siguiente (no regresa a donde se pausó). (5) Sin contacto o
+    /// con la sonda ya cerrada (alarma 4): no sigue el programa, vuelve a esperar para reintentar.
+    /// PARADA o paro de emergencia terminan el trabajo, como en el resto de GRBL.
+    /// </summary>
+    private async Task AutoToolChangeAsync(GCodeLine line, CancellationToken ct)
+    {
+        var s = _m.Settings;
+        string what = ToolChangeText.Describe(_program, line.SourceIndex) ?? "Cambio de herramienta (M6)";
+        string message = what + ". Cambia la herramienta, conecta la pinza de la sonda y pulsa INICIO: " +
+                         "la máquina irá a X0 Y0 y tocará el cobre para fijar Z0.";
+        double changeZ = Math.Max(0, s.ToolChangeZMm);
+        double spin = Math.Clamp(s.GrblSpindleSpinUpS, 0, 30);
+
+        // 1) cola vacía y husillo parado
+        await _m.SyncAsync(ct).ConfigureAwait(false);
+        await SendAsync("M5", ct).ConfigureAwait(false);
+        _m.SetSpindleFlag(false);
+        if (spin > 0)
+            await SendAsync($"G4 P{F(spin)}", ct).ConfigureAwait(false);
+        await _m.SyncAsync(ct).ConfigureAwait(false);
+        _m.RaiseLog($"{what}: husillo apagado; Z sube a {changeZ:0.###} mm.");
+
+        // 2) solo Z, a la altura de cambio (nunca bajar)
+        await SendAsync("G90", ct).ConfigureAwait(false);
+        var st = await _m.FreshStatusAsync(ct).ConfigureAwait(false);
+        if (st.Wz < changeZ)
+        {
+            await SendAsync($"G0 Z{N(changeZ)}", ct).ConfigureAwait(false);
+            await _m.SyncAsync(ct).ConfigureAwait(false);
+        }
+
+        while (true)
+        {
+            // 3) esperar el cambio
+            await WaitForUserAsync(message, ct).ConfigureAwait(false);
+            try
+            {
+                // 4) X0 Y0, toque y Z0
+                await ProbeNewToolAsync(changeZ, ct).ConfigureAwait(false);
+                break;
+            }
+            catch (ProbeAbortException ex)
+            {
+                if (_m.GrblState == GrblState.Alarm)
+                {
+                    message = ex.Message + " Después pulsa INICIO para repetir el toque en X0 Y0.";
+                    continue;
+                }
+                message = "La sonda no tocó el cobre en X0 Y0: revisa la pinza y pulsa INICIO para reintentar " +
+                          "(PARADA para terminar el trabajo).";
+                // sin contacto la herramienta está libre: se sube de nuevo a la altura de cambio
+                await SendAsync("G90", ct).ConfigureAwait(false);
+                await SendAsync($"G0 Z{N(changeZ)}", ct).ConfigureAwait(false);
+                await _m.SyncAsync(ct).ConfigureAwait(false);
+                await _m.FreshStatusAsync(ct).ConfigureAwait(false);
+            }
+        }
+
+        // la posición nominal sigue desde aquí: X0 Y0 y la Z segura sobre el Z0 nuevo
+        double retract = Math.Max(0.5, s.ToolChangeRetractMm);
+        _x = 0; _y = 0; _z = retract;
+        _sentFeed = double.NaN; // el G38.3 dejó en GRBL el F de la sonda: el siguiente corte manda su F
+        _m.SetStatus(MachineStatus.Ejecutando);
+        await SpindleOnAsync(_programRpm > 0 ? _programRpm : _m.DefaultSpindleRpm, spinUp: true, ct).ConfigureAwait(false);
+        _elapsed.Start();
+    }
+
+    /// <summary>Paso 4 del cambio automático. Lanza <see cref="ProbeAbortException"/> si no tocó.</summary>
+    private async Task ProbeNewToolAsync(double changeZ, CancellationToken ct)
+    {
+        var s = _m.Settings;
+        _m.SetStatus(MachineStatus.Regresando);
+        if (_m.GrblState == GrblState.Alarm)
+            throw new ProbeAbortException("GRBL está en alarma: pulsa DESBLOQUEAR.");
+
+        double feed = Math.Clamp(s.GrblProbeFeedMmMin, 5, 500);
+        double fast = Math.Min(feed * 4, 250);
+        double retract = Math.Max(0.5, s.ToolChangeRetractMm);
+
+        await SendAsync("M5", ct).ConfigureAwait(false);
+        _m.SetSpindleFlag(false);
+        await SendAsync("G90", ct).ConfigureAwait(false);
+        var st = await _m.FreshStatusAsync(ct).ConfigureAwait(false);
+        // si durante la espera se bajó Z, primero subir (solo Z) a la altura de cambio
+        if (st.Wz < changeZ)
+            await SendAsync($"G0 Z{N(changeZ)}", ct).ConfigureAwait(false);
+        await SendAsync("G0 X0 Y0", ct).ConfigureAwait(false);
+        await _m.SyncAsync(ct).ConfigureAwait(false);
+        st = await _m.FreshStatusAsync(ct).ConfigureAwait(false);
+
+        // bajar con la sonda: como máximo hasta ToolChangeProbeExtraMm por debajo del Z0 anterior
+        double maxDown = st.Wz + Math.Max(0, s.ToolChangeProbeExtraMm);
+        _m.RaiseLog($"Buscando el cobre en X0 Y0 con la sonda (baja hasta {maxDown:0.###} mm).");
+        double rough = await _m.ProbeDownAsync(maxDown, fast, "X0 Y0", ct).ConfigureAwait(false);
+        await SendAsync($"G53 G0 Z{N(rough + 1.0)}", ct).ConfigureAwait(false);
+        double z0 = await _m.ProbeDownAsync(3.0, feed, "X0 Y0", ct).ConfigureAwait(false);
+        // Z0 de trabajo exactamente en el contacto, igual que la referencia de la calibración
+        await SendAsync($"G53 G0 Z{N(z0)}", ct).ConfigureAwait(false);
+        await SendAsync("G10 L20 P0 Z0", ct).ConfigureAwait(false);
+        _m.RaiseLog("Herramienta nueva: Z0 fijado al tocar el cobre en X0 Y0.");
+        await SendAsync($"G0 Z{N(retract)}", ct).ConfigureAwait(false);
+        await _m.SyncAsync(ct).ConfigureAwait(false);
+        await _m.FreshStatusAsync(ct).ConfigureAwait(false);
     }
 }

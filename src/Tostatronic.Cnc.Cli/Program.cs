@@ -2,13 +2,14 @@ using System.Globalization;
 using Tostatronic.Cnc.Cam.Board;
 using Tostatronic.Cnc.Cam.Jobs;
 using Tostatronic.Cnc.Core.Config;
+using Tostatronic.Cnc.Produccion;
 
 // Línea de comandos del CAM, para convertir sin abrir la app (o desde un script):
 //
 //   tostatronic-cnc gerber <zip|carpeta> [--salida DIR] [--cara auto|inferior|superior]
 //        [--girar auto|no|si] [--recorrido 100x140] [--margen 2] [--conservar-suelto]
 //        [--preset "nombre"] [--tool 0.2] [--depth 0.1] [--passes 2] [--step 0.15] [--feed 150]
-//        [--plunge 50] [--rpm 10000] [--thick 1.6] [--broca-unica 1.0]
+//        [--plunge 50] [--rpm 10000] [--thick 1.6] [--broca-unica 1.0] [--un-archivo]
 //
 //   tostatronic-cnc repaso <archivo.nc> [--anillos 1,5,9] [--zona x0,y0,x1,y1 ...]
 //        [--tramo N:x0,y0:x1,y1 ...] [--depth 0.12] [--salida archivo.nc]
@@ -18,6 +19,11 @@ using Tostatronic.Cnc.Core.Config;
 //
 // Imprime el reporte de validación y escribe los .nc (más <placa>_reporte.txt) en la carpeta de salida
 // (por defecto, junto al ZIP). Código de salida: 0 bien, 1 error, 2 la placa no cabe en la máquina.
+//
+//   tostatronic-cnc cotizar <zip|carpeta> [--caras 1|2] [--cantidad N] [--baquelita 20]
+//
+// Valida la manufacturabilidad y cotiza (sin escribir archivos) con produccion.json. Código de salida:
+// 0 fabricable (con o sin avisos), 2 NO fabricable, 1 error de uso.
 
 var inv = CultureInfo.InvariantCulture;
 if (args.Length == 0 || args[0] is "-h" or "--help" or "ayuda")
@@ -33,11 +39,14 @@ if (args.Length == 0 || args[0] is "-h" or "--help" or "ayuda")
               --conservar-suelto    no descartar el cobre suelto lejos de la placa
               --preset "nombre"     preset guardado; o parámetros sueltos:
               --tool --depth --passes --step --feed --plunge --rpm --thick --broca-unica
+              --un-archivo          aislamiento y barrenos en un solo .nc con cambios de herramienta (M6)
           tostatronic-cnc repaso <archivo.nc> [--anillos 1,5,9] [--zona x0,y0,x1,y1 ...]
                                 [--tramo N:x0,y0:x1,y1 ...] [--depth 0.12] [--salida archivo.nc]
               --anillos             trayectorias completas (numeradas desde 1, como en la app)
               --zona                de las no marcadas, solo lo que cae dentro del rectangulo
               --tramo               seccion de la trayectoria N entre los puntos mas cercanos a (x0,y0) y (x1,y1)
+          tostatronic-cnc cotizar <zip|carpeta> [--caras 1|2] [--cantidad N] [--baquelita 20]
+              valida si se puede fabricar y da tiempos, costos y precio sugerido (salida 0 fabricable, 2 no)
         """);
     return 0;
 }
@@ -48,7 +57,8 @@ try
     {
         "gerber" => Gerber(args.Skip(1).ToArray()),
         "repaso" => Repaso(args.Skip(1).ToArray()),
-        _ => Fail($"Comando desconocido: {args[0]} (usa gerber o repaso)."),
+        "cotizar" => Cotizar(args.Skip(1).ToArray()),
+        _ => Fail($"Comando desconocido: {args[0]} (usa gerber, repaso o cotizar)."),
     };
 }
 catch (Exception ex)
@@ -128,6 +138,7 @@ int Gerber(string[] a)
     if (OptD(a, "--rpm") is { } rpm) preset.SpindleRpm = (int)rpm;
     if (OptD(a, "--thick") is { } thick) preset.BoardThicknessMm = thick;
     if (OptD(a, "--broca-unica") is { } bit) { preset.DrillSingleBit = true; preset.DrillSingleBitMm = bit; }
+    if (Flag(a, "--un-archivo")) preset.SingleFile = true;
 
     var result = CamGenerator.Generate(board, face, preset, options);
 
@@ -185,4 +196,83 @@ int Repaso(string[] a)
     Console.WriteLine($"{prog.Paths.Count} trayectorias en {Path.GetFileName(source)}; exportados {export.Pieces} tramos " +
                       $"({export.LengthMm.ToString("0", inv)} mm, ~{Math.Ceiling(export.LengthMm / Math.Max(1, prog.FeedMmMin))} min) a {depth.ToString("0.0##", inv)} mm -> {outPath}");
     return 0;
+}
+
+int Cotizar(string[] a)
+{
+    if (a.Length == 0 || a[0].StartsWith("--")) return Fail("Falta el ZIP o la carpeta de los Gerber.");
+    string source = Path.GetFullPath(a[0]);
+    if (!File.Exists(source) && !Directory.Exists(source)) return Fail($"No existe: {source}");
+    int? caras = null;
+    if (Opt(a, "--caras") is { } cs)
+    {
+        if (cs is not ("1" or "2")) return Fail("--caras debe ser 1 o 2.");
+        caras = int.Parse(cs, inv);
+    }
+    int cantidad = 1;
+    if (Opt(a, "--cantidad") is { } cn && (!int.TryParse(cn, NumberStyles.None, inv, out cantidad) || cantidad < 1))
+        return Fail("--cantidad debe ser un entero de 1 en adelante.");
+    decimal baquelita = 0;
+    if (Opt(a, "--baquelita") is { } bq &&
+        (!decimal.TryParse(bq.Replace(',', '.'), NumberStyles.Number, inv, out baquelita) || baquelita < 0))
+        return Fail("--baquelita debe ser un monto (p. ej. 20).");
+
+    var cfg = ConfiguracionProduccion.Load();
+    var preset = CamPresetStore.Load()[0];
+    var an = AnalizadorFabricacion.Analizar(source, cfg, preset, caras);
+
+    Console.WriteLine($"{(an.Placa.Length > 0 ? an.Placa : Path.GetFileName(source))} — {source}");
+    Console.WriteLine($"VEREDICTO: {VeredictoTexto.Legible(an.Veredicto)}");
+    if (an.Legible)
+    {
+        Console.WriteLine($"CAD: {an.Cad}; {an.Caras} cara(s); {an.AnchoMm.ToString("0.0", inv)} × {an.AltoMm.ToString("0.0", inv)} mm sobre la CNC" +
+                          $"{(an.Girada ? " (girada 90°)" : "")} = {an.AreaCm2.ToString("0.0", inv)} cm²; {(an.Cabe ? "cabe" : "NO CABE")} en " +
+                          $"{cfg.RecorridoXMm.ToString("0", inv)} × {cfg.RecorridoYMm.ToString("0", inv)} mm");
+    }
+    Console.WriteLine();
+
+    foreach (var sev in new[] { Severidad.Error, Severidad.Aviso, Severidad.Info })
+    {
+        var lista = an.Hallazgos.Where(h => h.Severidad == sev).ToList();
+        if (lista.Count == 0) continue;
+        Console.WriteLine(sev switch { Severidad.Error => "ERRORES:", Severidad.Aviso => "AVISOS:", _ => "INFO:" });
+        foreach (var h in lista)
+        {
+            Console.WriteLine($"  {(sev == Severidad.Error ? "X" : sev == Severidad.Aviso ? "!" : "-")} [{h.Codigo}] {h.Mensaje}");
+            if (h.ComoResolver.Length > 0) Console.WriteLine($"      Cómo resolver: {h.ComoResolver}");
+        }
+        Console.WriteLine();
+    }
+    if (!an.Legible) return 2;
+
+    Console.WriteLine("BROCAS:");
+    if (an.Barrenos.Count == 0) Console.WriteLine("  (sin barrenos)");
+    foreach (var b in an.Barrenos) Console.WriteLine($"  {b.DiametroMm.ToString("0.0##", inv),6} mm × {b.Cantidad}");
+    Console.WriteLine();
+
+    var t = an.Tiempo;
+    Console.WriteLine("TIEMPO ESTIMADO:");
+    Console.WriteLine($"  Aislamiento: {t.Aislamiento.ToString("0.0", inv)} min ({an.AislamientoMm.ToString("0", inv)} mm, {an.Anillos} anillos)");
+    Console.WriteLine($"  Barrenos:    {t.Barrenos.ToString("0.0", inv)} min ({an.TotalBarrenos})");
+    Console.WriteLine($"  Cambios:     {t.CambiosHerramienta.ToString("0.0", inv)} min");
+    Console.WriteLine($"  Total:       {t.Total.ToString("0.0", inv)} min por pieza");
+    Console.WriteLine();
+
+    var c = Cotizador.Cotizar(an, cfg, cantidad, baquelita);
+    Console.WriteLine("COSTO POR PIEZA:");
+    Console.WriteLine($"  Broca de desbaste:    {Formato.Dinero2(c.DesgasteBrocaDesbaste)}");
+    Console.WriteLine($"  Brocas de perforación: {Formato.Dinero2(c.BrocasPerforacion)}");
+    Console.WriteLine($"  Máquina (amortizada): {Formato.Dinero2(c.AmortizacionMaquina)}");
+    Console.WriteLine($"  Costo total:          {Formato.Dinero2(c.CostoTotal)}");
+    Console.WriteLine();
+    Console.WriteLine("PRECIO POR PIEZA:");
+    Console.WriteLine($"  Mínimo (margen {cfg.MargenMinimoPct.ToString("0.#", inv)} %): {Formato.Dinero2(c.PrecioMinimo)}");
+    Console.WriteLine($"  Tarifa {c.TarifaAplicada}: {Formato.Dinero2(c.PrecioTarifa)}");
+    Console.WriteLine($"  SUGERIDO: {Formato.Dinero(c.PrecioSugerido)} (margen {c.MargenPct.ToString("0.#", inv)} % sobre el costo)");
+    if (cantidad > 1 || baquelita > 0)
+        Console.WriteLine($"  TOTAL: {Formato.Dinero(c.PrecioSugerido)} × {cantidad}" +
+                          (baquelita > 0 ? $" + baquelita {Formato.Dinero(baquelita)}" : "") + $" = {Formato.Dinero(c.Total)}");
+    else
+        Console.WriteLine("  (la baquelita se cobra aparte)");
+    return an.Veredicto == Veredicto.NoFabricable ? 2 : 0;
 }

@@ -445,11 +445,11 @@ public static class BoardLoader
             board.Warnings.Add($"{outside} barreno(s) caen fuera del cobre de la cara a fresar (¿barreno de montaje sin pad, o capas desalineadas?).");
         if (thin.Count > 0)
         {
-            double minRing = thin.Min(t => t.Ring);
+            double minRing = Math.Max(0, thin.Min(t => t.Ring)); // barreno mayor que el pad: no queda anillo
             var sample = thin.OrderBy(t => t.Ring).First().Hole;
             board.Warnings.Add($"{thin.Count} pad(s) con anillo de cobre menor a {F(o.MinAnnularRingMm, "0.0#")} mm " +
                                $"(mínimo {F(minRing, "0.00")} mm, p. ej. barreno de {F(sample.Diameter, "0.00")} en " +
-                               $"X{F(sample.X, "0.0")} Y{F(sample.Y, "0.0")} del diseño): con la broca de 0.8 el pad puede quedar sin cobre.");
+                               $"X{F(sample.X, "0.0")} Y{F(sample.Y, "0.0")} del diseño): al barrenar el pad puede quedar sin cobre.");
         }
     }
 

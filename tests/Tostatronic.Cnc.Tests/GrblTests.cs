@@ -458,7 +458,10 @@ public class GrblTests
     [Fact]
     public async Task CambioDeHerramientaPermiteMoverYRegresa()
     {
-        using var c = await ConnectInstantAsync();
+        // cambio de herramienta manual (sin toque automático): el comportamiento de siempre
+        var settings = Settings();
+        settings.AutoToolChange = false;
+        using var c = await ConnectAsync(s => s.Instant = true, settings);
         var sim = c.Simulator!;
         string path = TempProgram("""
             G0 Z2

@@ -23,6 +23,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\Tostatronic.Cnc.Core\Tostatronic.Cnc.Core.csproj" />
     <ProjectReference Include="..\..\src\Tostatronic.Cnc.Cam\Tostatronic.Cnc.Cam.csproj" />
+    <ProjectReference Include="..\..\src\Tostatronic.Cnc.Produccion\Tostatronic.Cnc.Produccion.csproj" />
   </ItemGroup>
 
 </Project>

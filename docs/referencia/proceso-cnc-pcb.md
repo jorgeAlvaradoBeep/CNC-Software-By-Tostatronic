@@ -32,6 +32,8 @@ python3 pcb_cnc.py placa.json
 Salen estos archivos, en orden de uso:
 1. `*_1_aislamiento.nc`: V-bit, dos pasadas alrededor de cada red.
 2. `*_2_barrenos_0_8mm.nc`, `_1_0mm`, `_1_2mm`: uno por broca. Agrupa así: menos de 1.0 mm → broca de 0.8; de 1.0 a menos de 1.2 → 1.0; 1.2 o más → 1.2. (También se usó una sola broca de 1.0 mm para todo.)
+
+   > **Nota:** este agrupamiento es el del script `pcb_cnc.py` y se conserva aquí como historia del proceso. **Desde la versión 1.2.0 la aplicación ya no agrupa:** cada diámetro del archivo de taladro sale con su propia broca y su propio archivo (por ejemplo `_2_barrenos_0_889mm.nc`); «Broca única» sigue existiendo. Ver [`docs/plan.md`](../plan.md), Fase H.
 3. `*_3_contorno.nc`: fresa recta de 1.0 mm por fuera, pasadas de 0.3 mm, sin pestañas.
 
 El script imprime la distancia mínima de la herramienta al cobre; debe ser ≥ −0.01 mm.

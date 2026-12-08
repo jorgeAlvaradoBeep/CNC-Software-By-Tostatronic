@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Tostatronic.Cnc.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Tostatronic.Cnc.Core\Tostatronic.Cnc.Core.csproj" />
+    <ProjectReference Include="..\Tostatronic.Cnc.Cam\Tostatronic.Cnc.Cam.csproj" />
+  </ItemGroup>
+
+</Project>

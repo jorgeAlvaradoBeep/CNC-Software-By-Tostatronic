@@ -301,10 +301,19 @@ public sealed class MachineController : IMachineController
 
     /// <summary>
     /// Movimiento planeado hasta <paramref name="target"/> (rápido). Devuelve null si terminó,
-    /// o la respuesta anómala (toque/liberada/sobrecarga) que lo interrumpió.
+    /// o la respuesta anómala (toque/liberada/sobrecarga) que lo interrumpió. Si
+    /// <paramref name="stopRequested"/> se vuelve true, se detiene ENTRE paquetes (los contadores
+    /// quedan coherentes con la máquina) lanzando <see cref="JobInterruptedException"/>.
     /// </summary>
-    internal async Task<MachineReply?> PlannedMoveAsync(StepPosition target, byte header, CancellationToken ct)
+    internal async Task<MachineReply?> PlannedMoveAsync(StepPosition target, byte header, CancellationToken ct,
+                                                        Func<bool>? stopRequested = null)
     {
+        void CheckStop()
+        {
+            if (stopRequested?.Invoke() == true)
+                throw new JobInterruptedException("Movimiento detenido con PARADA.");
+        }
+
         var planner = new StepPlanner();
         var from = Position;
         long dx = target.X - from.X, dy = target.Y - from.Y, dz = target.Z - from.Z;
@@ -318,6 +327,7 @@ public sealed class MachineController : IMachineController
             buffer.Add(cmd);
             if (buffer.Count == 3)
             {
+                CheckStop();
                 var reply = await SendMoveInternalAsync(header, buffer, ct).ConfigureAwait(false);
                 buffer.Clear();
                 if (!reply.IsAck) return reply;
@@ -326,6 +336,7 @@ public sealed class MachineController : IMachineController
         if (buffer.Count > 0)
         {
             while (buffer.Count < 3) buffer.Add(new StepCommand(0, 0, 0, SpindleOn));
+            CheckStop();
             var reply = await SendMoveInternalAsync(header, buffer, ct).ConfigureAwait(false);
             if (!reply.IsAck) return reply;
         }
@@ -490,6 +501,18 @@ public sealed class MachineController : IMachineController
         if (cur + 1 >= 10 && cur + 1 <= target) return cur + 1;
         if (target < 10) return target;
         return Math.Min(cur, target);
+    }
+
+    /// <summary>
+    /// Toque de sonda del cambio de herramienta automático: Z0 queda en el contacto (igual que la
+    /// referencia de la calibración) y no se deja el candado de "primero sube Z": la secuencia
+    /// sube enseguida con 0x3F, que tolera el contacto.
+    /// </summary>
+    internal void SetZZeroAtProbeContact()
+    {
+        ZSteps = 0;
+        ProbeLatch = false;
+        Changed?.Invoke();
     }
 
     private void HandleProbeTouchManual()
@@ -915,11 +938,11 @@ public sealed class MachineController : IMachineController
     /// durante el tramo (sonda todavía en contacto) no es error: se reintenta el tramo.
     /// Si la máquina lo interrumpe (botón/sobrecarga), aborta.
     /// </summary>
-    private async Task CalibrationMoveAsync(StepPosition target, CancellationToken ct)
+    internal async Task CalibrationMoveAsync(StepPosition target, CancellationToken ct, Func<bool>? stopRequested = null)
     {
         for (int attempt = 0; attempt < 3; attempt++)
         {
-            var reply = await PlannedMoveAsync(target, PacketEncoder.ProbeHeader, ct).ConfigureAwait(false);
+            var reply = await PlannedMoveAsync(target, PacketEncoder.ProbeHeader, ct, stopRequested).ConfigureAwait(false);
             if (reply == null) return;
             if (reply.Value.Kind == MachineNotification.ProbeTouch) continue;
             SetSpindleFlag(false);

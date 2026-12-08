@@ -440,17 +440,24 @@ public class CamGenerationTests
     }
 
     [Fact]
-    public void AgrupaLasBrocasComoElScript()
+    public void CadaBarrenoSaleConLaBrocaDeSuDiametroReal()
     {
-        Assert.Equal(0.8, CamGenerator.BitFor(0.9));
+        // desde la 1.2.0 ya no se agrupa a 0.8 / 1.0 / 1.2: la broca es el diámetro del archivo de taladro
+        Assert.Equal(0.9, CamGenerator.BitFor(0.9));
         Assert.Equal(1.0, CamGenerator.BitFor(1.0));
-        Assert.Equal(1.0, CamGenerator.BitFor(1.1));
-        Assert.Equal(1.2, CamGenerator.BitFor(1.2));
-        Assert.Equal(1.2, CamGenerator.BitFor(3.2));
+        Assert.Equal(1.1, CamGenerator.BitFor(1.1));
+        Assert.Equal(3.2, CamGenerator.BitFor(3.2));
+        Assert.Equal(0.889, CamGenerator.BitFor(0.035 * 25.4));
+        Assert.Equal(1.0, CamGenerator.BitFor(1.00004)); // ruido de pulgadas: misma broca que 1.000
+        Assert.Equal("0.8", CamGenerator.BitText(0.8));
+        Assert.Equal("0.85", CamGenerator.BitText(0.85));
+        Assert.Equal("0_889", CamGenerator.BitFileText(0.889));
 
         var board = LoadBoard();
         var r = CamGenerator.Generate(board, BoardFace.Bottom, new CamPreset());
-        Assert.Equal(new[] { 0.8, 1.0, 1.2 }, r.DrillGroups.Keys.ToArray());
+        Assert.Equal(new[] { 0.9, 1.0, 3.2 }, r.DrillGroups.Keys.ToArray());
+        Assert.Contains("Barrenos broca 3.2 mm )", r.Files.Single(f => f.FileName.EndsWith("_3_2mm.nc")).Content);
+        Assert.Contains("broca 0.9 mm: 1, broca 1.0 mm: 1, broca 3.2 mm: 1", CamReport.Build(r, new CamPreset(), new CamOptions(), null));
 
         var single = CamGenerator.Generate(board, BoardFace.Bottom,
             new CamPreset { DrillSingleBit = true, DrillSingleBitMm = 1.0 });
@@ -490,7 +497,7 @@ public class CamGenerationTests
 
         Assert.Equal(5, r.Files.Count); // aislamiento + 3 brocas + contorno
         Assert.Equal("PlacaPrueba_1_aislamiento.nc", r.Files[0].FileName);
-        Assert.Equal("PlacaPrueba_2_barrenos_0_8mm.nc", r.Files[1].FileName);
+        Assert.Equal("PlacaPrueba_2_barrenos_0_9mm.nc", r.Files[1].FileName);
         Assert.Equal("PlacaPrueba_3_contorno.nc", r.Files[^1].FileName);
 
         string iso = r.Files[0].Content;
@@ -548,8 +555,8 @@ public class CamGenerationTests
         var r = CamGenerator.Generate(board, BoardFace.Bottom, new CamPreset());
         Assert.DoesNotContain(r.Warnings, w => w.Contains("más cercanas"));
         Assert.True(r.Isolation.Count >= 8, $"Solo {r.Isolation.Count} anillos."); // 4 redes × 2 pasadas
-        Assert.Equal(2, r.DrillGroups.Count); // 0.8 y 1.0
-        Assert.Equal(10, r.DrillGroups[0.8].Count);
+        Assert.Equal(2, r.DrillGroups.Count); // 0.9 y 1.0, tal cual el archivo de taladro
+        Assert.Equal(10, r.DrillGroups[0.9].Count);
         Assert.Equal(2, r.DrillGroups[1.0].Count);
         foreach (var (name, content) in r.Files)
             Assert.True(GCodeProgram.FromText(content, name).Lines.Count > 5);
@@ -730,7 +737,7 @@ public class CamGenerationTests
                 var r = CamGenerator.Generate(board, face, new CamPreset());
                 Assert.True(r.Warnings.All(EsDeValidacion), string.Join(" | ", r.Warnings));
                 Assert.Equal(4, r.DrillCount);
-                Assert.Equal(3, r.DrillGroups.Count); // 0.8 (vía), 1.0 (1.016), 1.2
+                Assert.Equal(3, r.DrillGroups.Count); // cada diámetro real: la vía, 1.016 y 1.2
                 Assert.Equal(5, r.Files.Count);
                 foreach (var (name, content) in r.Files)
                     Assert.True(GCodeProgram.FromText(content, name).Lines.Count > 5, name);
@@ -738,7 +745,7 @@ public class CamGenerationTests
 
             // la vía en diseño (12, 60) → cara inferior en espejo: X = 25.588 − 12, Y = 60 − 50.8
             var bottom = CamGenerator.Generate(board, BoardFace.Bottom, new CamPreset());
-            var via = bottom.DrillGroups[0.8].Single();
+            var via = bottom.DrillGroups.First().Value.Single(); // la vía es la broca más chica
             Assert.Equal(13.588, via.x, 3);
             Assert.Equal(9.2, via.y, 3);
         }

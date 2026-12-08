@@ -228,6 +228,8 @@
                         <Button Content="Cargar G-code…" Command="{Binding LoadCommand}"/>
                         <Button Content="PCB desde Gerber…" Margin="8,0,0,0" Click="OpenCam_Click"/>
                         <Button Content="Repaso de pistas…" Margin="8,0,0,0" Click="OpenRepaso_Click" ToolTip="Volver a fresar solo los anillos o zonas que no salieron bien"/>
+                        <Button x:Name="ProduccionButton" Content="Producción…" Margin="8,0,0,0" Click="OpenProduccion_Click"
+                                ToolTip="Trabajos del taller: revisar y cotizar placas, cola de fabricación, avisos al cliente y finanzas"/>
                         <TextBlock Text="{Binding FileName}" VerticalAlignment="Center" Margin="12,0,0,0" FontWeight="SemiBold"/>
                     </StackPanel>
                     <TextBlock DockPanel.Dock="Top" Text="{Binding FileInfo}" Foreground="{StaticResource MutedBrush}"
@@ -277,6 +279,14 @@
                                            VerticalAlignment="Center" Margin="0,0,14,0"/>
                                 <TextBlock Text="{Binding LevelingText}" VerticalAlignment="Center"
                                            Foreground="{StaticResource AccentBrush}" FontFamily="Consolas"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                <CheckBox Content="Cambio de herramienta con toque automático de Z" VerticalAlignment="Center"
+                                          IsChecked="{Binding AutoToolChange}"
+                                          ToolTip="En cada M6 del programa: apaga el husillo, sube Z a la altura de cambio y espera. Cambia la herramienta, conecta la pinza de la sonda y pulsa INICIO: la máquina va a X0 Y0, baja hasta tocar el cobre (máximo 5 mm por debajo del Z0 anterior), fija ahí Z0 y sigue. Desactivado: el M6 solo pausa y Z0 se fija a mano."/>
+                                <TextBlock Text="Altura de cambio (mm)" VerticalAlignment="Center" Margin="14,0,6,0" Foreground="{StaticResource MutedBrush}"/>
+                                <TextBox Width="52" Text="{Binding ToolChangeZText}" VerticalAlignment="Center"
+                                         ToolTip="Cuánto sube Z sobre el Z0 vigente para cambiar la herramienta (si ya está más arriba, no baja). Revisa que tu máquina tenga ese recorrido en Z."/>
                             </StackPanel>
                         </StackPanel>
                     </Border>

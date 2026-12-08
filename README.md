@@ -80,6 +80,40 @@ En **PCB desde Gerber**, el botón **«⇄ Placa de DOS CARAS: asistente paso a 
 >
 > ⚠️ **Con una CNC genérica (GRBL)** el asistente funciona en el programa, pero todavía **NO se ha probado en una máquina real**.
 
+### 7. Producción y costos
+
+El módulo **Producción** revisa una placa antes de fabricarla y dice si es **Fabricable**, **Fabricable con avisos** o **NO fabricable**, con el lugar de cada problema (en coordenadas de la CNC) y cómo resolverlo. Después calcula el tiempo y el costo, sugiere un precio, agenda el trabajo en una cola y lleva el aviso al cliente, los pagos y el fondo para reponer la máquina.
+
+Se abre con **«Producción…»** en la ventana principal, o con `Tostatronic.Cnc.App.exe --produccion placa.zip` (deja esa placa analizada en «Nuevo trabajo»).
+
+![Producción, pestaña Nuevo trabajo: placa analizada como FABRICABLE y su cotización](docs/img/produccion-nuevo-trabajo.png)
+
+| # | Paso en «Nuevo trabajo» |
+|---|---|
+| 1 | Elige el ZIP o la carpeta del cliente («Elegir ZIP…», «Elegir carpeta…» o arrástralo a la ventana). |
+| 2 | **«🔍 ANALIZAR»**: sale el veredicto (**Fabricable**, **Fabricable con avisos** o **NO fabricable**), los errores y avisos con su «cómo resolver», la medida, las brocas y el tiempo estimado. |
+| 3 | **«📋 Copiar reporte para el cliente»** deja en el portapapeles un texto listo para WhatsApp o correo. |
+| 4 | Revisa la **cotización** (costo, precio mínimo, tarifa y sugerido), ajusta cantidad, baquelita y precio final, y escribe el nombre y el teléfono del cliente. |
+| 5 | **«✔ REGISTRAR Y AGENDAR»** crea el trabajo y lo forma en la cola. Una placa NO fabricable solo se registra con la casilla «Registrar de todos modos (no fabricable)». |
+
+| Pestaña | Para qué sirve |
+|---|---|
+| **Cola** | Los trabajos en orden. **«▶ FABRICAR»** carga su siguiente programa en la ventana principal (y la trae al frente); el INICIO lo das tú. En dos caras abre el asistente de dos caras. |
+| **Nuevo trabajo** | Analizar, cotizar y registrar (arriba). |
+| **Historial** | «Avisar al cliente» (abre WhatsApp con el mensaje ya escrito; no se envía solo), «Marcar entregado» y «Pagado». |
+| **Finanzas** | Fondo para reponer la máquina, ingresos, gastos y desgaste de las brocas. |
+| **Configuración** | Costos, tarifas, reglas de validación, mensaje de aviso y dónde se guardan los datos. |
+
+![Producción, pestaña Cola, con el aviso de trabajo manufacturado y el detalle de un trabajo de dos caras](docs/img/produccion-cola.png)
+
+![Producción, pestaña Finanzas: fondo para reponer la máquina, ingresos, gastos y desgaste de brocas](docs/img/produccion-finanzas.png)
+
+*Los datos de las capturas son de ejemplo, inventados («Ana Prueba», «Beto Prueba»).*
+
+Por omisión los datos se guardan **solo en tu computadora**. Para talleres con varias sucursales hay un modo opcional, **«Servidor remoto»**, que sincroniza la cola, los folios, los gastos y la configuración con un servidor propio; el proyecto no incluye servidor, solo el contrato HTTP que debe cumplir ([`docs/servidor-remoto.md`](docs/servidor-remoto.md)).
+
+> **Estado:** la validación, la cotización, las finanzas y la ventana están hechas y probadas con pruebas automáticas (la ventana, además, se recorrió en pantalla con datos de ejemplo), y se puede cotizar también con `tostatronic-cnc cotizar`. **Todavía no se ha ejercitado con un trabajo real de punta a punta en la máquina** (el aviso de «terminado» que llega de la máquina solo se probó marcando a mano) **ni el envío real por WhatsApp**. El modo de servidor remoto se probó solo contra un servidor falso, **no contra uno real**. Los tiempos estimados no están contrastados con tiempos reales de máquina. Guía completa, con las fórmulas y la tabla de hallazgos: [`docs/produccion.md`](docs/produccion.md).
+
 ## ¿Por qué?
 
 La Wegstr es una CNC excelente para PCB, pero su software es cerrado y no genera trayectorias: dependes de un CAM externo y de su flujo de trabajo. Este proyecto documenta el protocolo de la máquina mediante ingeniería inversa (solo para interoperabilidad; **no contiene código del software original**) y lo reimplementa desde cero, agregando lo que faltaba:
@@ -121,14 +155,17 @@ La máquina **no habla GRBL**: usa un protocolo binario propio a 9600 baudios do
 - **G-code**: carga de `.nc`/`.gcode` (G0/G1/G2/G3 con I/J, ciclos G73/G81–G83, G4, M0/M2/M3/M4/M5/M6/M30/M47, F máx 170 mm/min), barra de progreso, línea actual, tiempo transcurrido.
 - **Pausa / reanudar / parada**: si mueves la máquina durante la pausa, al reanudar regresa primero en XY y luego en Z; un timeout de comunicación deja el trabajo en pausa reanudable, no lo pierde.
 - **Cambio de herramienta guiado** (M6 + M0).
+- **Un solo G-code con cambio de herramienta y toque automático de Z** (desde la 1.2.0): la opción «Un solo archivo con cambios de herramienta» genera `<placa>_completo.nc` con el aislamiento y todas las brocas; en cada `M6` la máquina apaga el husillo, sube Z y espera, y con INICIO va a X0 Y0, toca el cobre con la sonda y fija Z0 sola. Wegstr y GRBL. ⚠️ **Probado solo en simulador; falta probarlo en una máquina real.** Guía: [`docs/cambio-herramienta.md`](docs/cambio-herramienta.md).
+- **Producción** (desde la 1.2.0, mini ERP del taller): revisa si una placa se puede fabricar (con «cómo resolver» cada hallazgo), estima tiempo y costo, sugiere el precio, lleva la cola de trabajos, el aviso al cliente por WhatsApp, las finanzas y el desgaste de las brocas; con su propia ventana («Producción…») y también por línea de comandos con `tostatronic-cnc cotizar`. Guía: [`docs/produccion.md`](docs/produccion.md).
+- **Servidor remoto para varias sucursales** (desde la 1.2.0, opcional): Producción puede sincronizar la cola, los folios, los gastos y la configuración compartida con un servidor propio; por omisión todo es local y no hace ninguna petición de red. El proyecto **no incluye servidor**, solo documenta el contrato HTTP. ⚠️ Probado solo contra un servidor falso, no contra uno real. Guía: [`docs/servidor-remoto.md`](docs/servidor-remoto.md).
 - **Paro de emergencia** siempre visible: corta el flujo de paquetes (la máquina termina a lo más ~0.17 mm) y apaga el husillo. *El botón físico del equipo sigue siendo el paro duro.*
 - **Calibración de altura (auto level) estilo Wegstr**: con el G-code cargado, sondea la placa **sobre las trayectorias de corte reales** (rejilla de 1 mm sobre las pistas, no una malla ciega), toma la referencia en X0 Y0 y durante el trabajo ajusta Z celda a celda (±1 paso por comando en cortes, desnivel completo en las bajadas, compensación de backlash de Z). El mapa se guarda junto al G-code (`.nivel.json`).
-- **PCB desde Gerber (CAM integrado)**: abre el ZIP de fabricación que exporta **EasyEDA, Altium Designer o KiCad** (o una carpeta con los archivos sueltos) y genera el aislamiento (offsets de la unión del cobre, N pasadas), los barrenos (brocas agrupadas 0.8/1.0/1.2 o broca única) y el contorno (por fuera, pasadas de 0.3 mm), con el mismo origen y formato de G-code del flujo probado de Tostatronic: X0 Y0 = esquina inferior izquierda vista desde el cobre (cara inferior en espejo; la superior sin espejo), Z0 = cobre. Incluye vista previa 2D con las pasadas al ancho real de la herramienta, presets editables, carga directa del .nc a la máquina y un reporte de validación que se guarda junto a los .nc. Parser propio de Gerber RS-274X (aperturas estándar y macros, arcos, regiones, polaridad, pulgadas con ceros finales omitidos, `G54Dnn` y códigos D modales como los de Altium) y Excellon (también el que exporta Altium); el taladro también puede venir como Gerber (`PTH_Drill.gbr` de Altium). Un archivo que no es Gerber (binario o de otro formato) se ignora con un aviso en vez de detener la carga.
+- **PCB desde Gerber (CAM integrado)**: abre el ZIP de fabricación que exporta **EasyEDA, Altium Designer o KiCad** (o una carpeta con los archivos sueltos) y genera el aislamiento (offsets de la unión del cobre, N pasadas), los barrenos (cada diámetro del archivo de taladro con su propia broca y su propio archivo, o broca única) y el contorno (por fuera, pasadas de 0.3 mm), con el mismo origen y formato de G-code del flujo probado de Tostatronic: X0 Y0 = esquina inferior izquierda vista desde el cobre (cara inferior en espejo; la superior sin espejo), Z0 = cobre. Incluye vista previa 2D con las pasadas al ancho real de la herramienta, presets editables, carga directa del .nc a la máquina y un reporte de validación que se guarda junto a los .nc. Parser propio de Gerber RS-274X (aperturas estándar y macros, arcos, regiones, polaridad, pulgadas con ceros finales omitidos, `G54Dnn` y códigos D modales como los de Altium) y Excellon (también el que exporta Altium); el taladro también puede venir como Gerber (`PTH_Drill.gbr` de Altium). Un archivo que no es Gerber (binario o de otro formato) se ignora con un aviso en vez de detener la carga.
 - **Validación de la placa** antes de fresar: detecta si es de **una capa** (la cara que trae pistas; la otra solo proyecta los pads pasantes) o de dos, y elige la cara a fresar; descarta y avisa del **cobre suelto** lejos de la placa (una pista olvidada fuera del diseño agrandaría la placa); marca en la vista previa con una × roja **dónde dos redes quedan más cerca que el ancho efectivo** de la V-bit (ahí el aislamiento no las separa); avisa de barrenos fuera del cobre y de pads con **anillo de cobre** menor a 0.25 mm; si no hay capa de contorno usa el rectángulo del cobre más un margen configurable.
 - **Orientación**: si la placa no cabe en el recorrido de la máquina (configurable, por defecto 100 × 140 mm) pero sí girada, la **gira 90°** sola (también se puede forzar o impedir); los archivos salen con sufijo `_girada` y lo dicen en el encabezado. Si no cabe de ninguna forma, avisa.
 - **Placas de dos caras** (asistente de 5 pasos, desde *PCB desde Gerber*): el programa agrega hasta 4 **barrenos de calibración**, uno cerca de cada esquina, en lugares sin cobre en ninguna de las dos caras (con clic se quitan o se ponen; broca configurable, 1.0 mm por defecto). La cara 1 lleva el aislamiento y todos los barrenos. Se voltea la placa de izquierda a derecha sin mover X0/Y0 y, con «Ir al barreno» y «Capturar», se centra la punta en cada barreno; el programa calcula giro y desplazamiento por mínimos cuadrados y avisa si el error pasa de 0.10 mm. La cara 2 (aislamiento y contorno) sale ya corregida. Probado en la Wegstr real; con GRBL, solo en simulación.
 - **Repaso de pistas** (ventana propia, o desde el CAM con el aislamiento recién generado): carga un `.nc` de aislamiento (el de la app o los de `pcb_cnc.py` / `detector_cnc.py`), dibuja sus trayectorias numeradas y deja **marcar con clic** las que hay que volver a fresar, **quedarse con una sección** de una pista enorme (Ctrl + arrastrar a lo largo de ella: solo sale ese tramo, p. ej. el centro donde la placa se pandea) o **encerrar zonas** (Shift + arrastrar) de las que solo sale lo que queda dentro; se exporta un `<archivo>_seleccion.nc` con el mismo encabezado, origen y cierre que el original, a la profundidad que se pida, y se puede mandar directo a la máquina. La selección se guarda junto al archivo (`.repaso.json`). Admite un segundo `.nc` de fondo para ubicarse.
-- **Línea de comandos** (`tostatronic-cnc gerber <zip> [--salida DIR] [--cara] [--girar] [--recorrido 100x140] [--margen 2] ...` y `tostatronic-cnc repaso <archivo.nc> --anillos 1,5 --zona x0,y0,x1,y1 --tramo 92:80,40:80,90 --depth 0.12`) para convertir desde un script, con el mismo reporte.
+- **Línea de comandos** (`tostatronic-cnc gerber <zip> [--salida DIR] [--cara] [--girar] [--recorrido 100x140] [--margen 2] ...` y `tostatronic-cnc repaso <archivo.nc> --anillos 1,5 --zona x0,y0,x1,y1 --tramo 92:80,40:80,90 --depth 0.12`) para convertir desde un script, con el mismo reporte; `--un-archivo` genera el archivo único con cambios de herramienta, y `tostatronic-cnc cotizar <zip|carpeta> [--caras 1|2] [--cantidad N] [--baquelita $]` valida y cotiza una placa sin escribir archivos.
 - **CNC genéricas con GRBL 1.1**: conexión con detección del firmware, jog continuo y por pasos (`$J=`), ceros (`G10 L20`), husillo, trabajos con *feed hold*, cambio de herramienta, calibración de altura con `G38.3`, botón **Desbloquear** (`$X`) y línea de comandos para `$$`, `$H` o cualquier G-code. Ver [`docs/grbl.md`](docs/grbl.md).
 - **Modo simulación**: un firmware falso ejecuta los paquetes a la cadencia real, con placa simulada (ligeramente inclinada, para que la calibración tenga algo que medir) y sonda funcional, para probar todo sin hardware.
 
@@ -166,7 +203,7 @@ Convertir sin abrir la app (deja los `.nc` y `<placa>_reporte.txt` junto al ZIP,
 dotnet run --project src/Tostatronic.Cnc.Cli -- gerber "C:\ruta\PCB_MiPlaca.zip" --salida "C:\ruta\gcode"
 ```
 
-La app también acepta argumentos: `Tostatronic.Cnc.App.exe archivo.nc` lo carga en la máquina, `--repaso archivo.nc` abre el repaso de pistas con ese archivo y `--gerber placa.zip` abre *PCB desde Gerber* con ese ZIP (o carpeta).
+La app también acepta argumentos: `Tostatronic.Cnc.App.exe archivo.nc` lo carga en la máquina, `--repaso archivo.nc` abre el repaso de pistas con ese archivo y `--gerber placa.zip` abre *PCB desde Gerber* con ese ZIP (o carpeta); `--produccion [placa.zip]` abre Producción (con esa placa ya analizada en «Nuevo trabajo», si la das).
 
 ## Estructura
 
@@ -177,11 +214,16 @@ src/Tostatronic.Cnc.Core   protocolo binario Wegstr y protocolo GRBL, planeador 
 src/Tostatronic.Cnc.Cam    parsers de Gerber/Excellon, carga y validación de la placa, geometría
                            (Clipper2), generación de aislamiento/barrenos/contorno con giro, presets,
                            emisión de G-code, reporte, repaso de pistas (selección y recorte)
-src/Tostatronic.Cnc.Cli    línea de comandos: gerber → .nc + reporte, repaso sin interfaz
+src/Tostatronic.Cnc.Produccion  validación de manufacturabilidad, cotizador, cola de trabajos,
+                           finanzas y aviso al cliente (mini ERP del taller)
+src/Tostatronic.Cnc.Cli    línea de comandos: gerber → .nc + reporte, repaso sin interfaz, cotizar
 src/Tostatronic.Cnc.App    interfaz WPF (español): control, CAM con vista previa, repaso de pistas,
                            asistente de dos caras
 tests/                     pruebas xUnit (usan los G-code reales de "examples gcode")
-docs/                      análisis del protocolo Wegstr, guía de GRBL y plan del proyecto
+docs/                      análisis del protocolo Wegstr, guías (GRBL, cambio de herramienta,
+                           Producción, servidor remoto, instalador), plan del proyecto y notas de
+                           entrega por versión
+CHANGELOG.md              qué cambia en cada versión
 examples gcode/            G-code real de PCB fabricadas con este flujo
 examples gerber/           Gerber de ejemplo para la ventana "PCB desde Gerber"
 ```
@@ -196,10 +238,11 @@ examples gerber/           Gerber de ejemplo para la ventana "PCB desde Gerber"
 | D | Dos caras con barrenos de calibración (asistente de volteo, ajuste por mínimos cuadrados) | ✅ probado en la Wegstr (2026-12-04); con GRBL falta probarlo en una máquina real |
 | G | CNC genéricas con GRBL 1.1 (misma app, selector de máquina) | ✅ en simulación; falta validarlo en una máquina real |
 | E | Repaso de pistas por anillo y por zona, línea de comandos | ✅ (falta historial de archivos y chequeos previos al envío) |
+| H | Brocas con su diámetro real, un solo G-code con cambio de herramienta y toque automático de Z, módulo Producción con su ventana (validar, cotizar, cola y finanzas) y modo opcional de servidor remoto | ✅ implementado (1.2.0, en preparación); **el cambio de herramienta falta probarlo en una máquina real**, Producción falta ejercitarla con un trabajo real de punta a punta, y el servidor remoto falta probarlo contra un servidor real |
 
 ## Aviso
 
-Este software controla una máquina-herramienta real. Úsalo bajo tu propio riesgo, nunca dejes la máquina sin supervisión y verifica los recorridos en modo simulación antes de cortar. El soporte de GRBL está probado contra un simulador del firmware, todavía no en una máquina real: en el primer uso ten la mano en el paro de la máquina. El proyecto no está afiliado a Wegstr ni a GRBL; el análisis del protocolo se hizo únicamente para lograr interoperabilidad con hardware propio.
+Este software controla una máquina-herramienta real. Úsalo bajo tu propio riesgo, nunca dejes la máquina sin supervisión y verifica los recorridos en modo simulación antes de cortar. El soporte de GRBL está probado contra un simulador del firmware, todavía no en una máquina real: en el primer uso ten la mano en el paro de la máquina. Lo mismo vale para el cambio de herramienta con toque automático de Z, que no se ha probado en ninguna máquina real: la primera vez, en el aire y sin broca. El proyecto no está afiliado a Wegstr ni a GRBL; el análisis del protocolo se hizo únicamente para lograr interoperabilidad con hardware propio.
 
 ## Licencia
 

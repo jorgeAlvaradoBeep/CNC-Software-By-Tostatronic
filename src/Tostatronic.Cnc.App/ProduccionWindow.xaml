@@ -1,0 +1,958 @@
+<Window x:Class="Tostatronic.Cnc.App.ProduccionWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="clr-namespace:Tostatronic.Cnc.App"
+        Title="Producción — Tostatronic CNC" Icon="/Tostatronic.ico"
+        Width="1260" Height="800" MinWidth="1000" MinHeight="600"
+        Background="{StaticResource BgBrush}"
+        AllowDrop="True" PreviewDragOver="Window_PreviewDragOver" PreviewDrop="Window_PreviewDrop"
+        Closed="Window_Closed">
+    <Window.Resources>
+        <Style TargetType="TextBox">
+            <Setter Property="Margin" Value="0,2"/>
+            <Setter Property="Padding" Value="4,3"/>
+            <Setter Property="Background" Value="#1A1B20"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="CaretBrush" Value="{StaticResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="#4A4B57"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Style.Triggers>
+                <Trigger Property="Validation.HasError" Value="True">
+                    <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
+                    <Setter Property="ToolTip" Value="No es un número válido (usa punto decimal, p. ej. 8.5)."/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="NumBox" TargetType="TextBox" BasedOn="{StaticResource {x:Type TextBox}}">
+            <Setter Property="Width" Value="90"/>
+            <Setter Property="HorizontalAlignment" Value="Left"/>
+        </Style>
+        <Style x:Key="FieldLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Margin" Value="0,0,8,0"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="Muted" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style x:Key="ErrorText" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="#FF6E6A"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Style.Triggers>
+                <Trigger Property="Text" Value="">
+                    <Setter Property="Visibility" Value="Collapsed"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="BigButton" TargetType="Button" BasedOn="{StaticResource AccentButton}">
+            <Setter Property="FontWeight" Value="Bold"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Padding" Value="18,7"/>
+        </Style>
+
+        <!-- DatePicker: el calendario es blanco; su texto debe ser oscuro -->
+        <Style TargetType="DatePicker">
+            <Setter Property="Margin" Value="0,2"/>
+            <Style.Resources>
+                <Style TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="Black"/>
+                </Style>
+            </Style.Resources>
+        </Style>
+
+        <!-- pestañas oscuras -->
+        <Style TargetType="TabControl">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0,8,0,0"/>
+        </Style>
+        <Style TargetType="TabItem">
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Border x:Name="bd" Background="{StaticResource PanelBrush}" BorderBrush="{StaticResource PanelBorderBrush}"
+                                BorderThickness="1" CornerRadius="6,6,0,0" Padding="16,7" Margin="0,0,4,0">
+                            <ContentPresenter ContentSource="Header" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="bd" Property="Background" Value="#1C5D7A"/>
+                                <Setter TargetName="bd" Property="BorderBrush" Value="#2E7DA1"/>
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="bd" Property="BorderBrush" Value="{StaticResource AccentBrush}"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- tablas oscuras -->
+        <Style x:Key="GridHeader" TargetType="DataGridColumnHeader">
+            <Setter Property="Background" Value="#2B2C35"/>
+            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Padding" Value="6,5"/>
+            <Setter Property="BorderBrush" Value="#3A3B45"/>
+            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+        </Style>
+        <Style x:Key="GridCell" TargetType="DataGridCell">
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="5,3"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="DataGridCell">
+                        <Border Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsSelected" Value="True">
+                    <Setter Property="Background" Value="#1C5D7A"/>
+                    <Setter Property="Foreground" Value="White"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+        <Style TargetType="DataGrid">
+            <Setter Property="Background" Value="#141519"/>
+            <Setter Property="Foreground" Value="{StaticResource TextBrush}"/>
+            <Setter Property="BorderBrush" Value="{StaticResource PanelBorderBrush}"/>
+            <Setter Property="RowBackground" Value="#1E1F26"/>
+            <Setter Property="AlternatingRowBackground" Value="#23242C"/>
+            <Setter Property="GridLinesVisibility" Value="None"/>
+            <Setter Property="HeadersVisibility" Value="Column"/>
+            <Setter Property="AutoGenerateColumns" Value="False"/>
+            <Setter Property="CanUserAddRows" Value="False"/>
+            <Setter Property="CanUserDeleteRows" Value="False"/>
+            <Setter Property="CanUserResizeRows" Value="False"/>
+            <Setter Property="SelectionMode" Value="Single"/>
+            <Setter Property="SelectionUnit" Value="FullRow"/>
+            <Setter Property="IsReadOnly" Value="True"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="ColumnHeaderStyle" Value="{StaticResource GridHeader}"/>
+            <Setter Property="CellStyle" Value="{StaticResource GridCell}"/>
+        </Style>
+
+        <!-- un hallazgo: franja de color según la severidad, mensaje y cómo resolver -->
+        <DataTemplate x:Key="HallazgoTemplate">
+            <Border BorderThickness="3,0,0,0" Padding="8,4" Margin="0,3" Background="#1E1F26" CornerRadius="3">
+                <Border.Style>
+                    <Style TargetType="Border">
+                        <Setter Property="BorderBrush" Value="{StaticResource MutedBrush}"/>
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding Severidad}" Value="Error">
+                                <Setter Property="BorderBrush" Value="{StaticResource DangerBrush}"/>
+                            </DataTrigger>
+                            <DataTrigger Binding="{Binding Severidad}" Value="Aviso">
+                                <Setter Property="BorderBrush" Value="{StaticResource WarnBrush}"/>
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </Border.Style>
+                <StackPanel>
+                    <TextBlock Text="{Binding Mensaje}" TextWrapping="Wrap" FontSize="12.5"/>
+                    <TextBlock TextWrapping="Wrap" FontSize="12" Margin="0,3,0,0" Foreground="{StaticResource AccentBrush}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding ComoResolver}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                        <Run Text="Cómo resolver: " FontWeight="SemiBold"/><Run Text="{Binding ComoResolver, Mode=OneWay}"/>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+        </DataTemplate>
+    </Window.Resources>
+
+    <Grid Margin="12">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0">
+        <!-- la carpeta de datos no se pudo abrir -->
+        <Border Background="#4A1C1C" BorderBrush="{StaticResource DangerBrush}" BorderThickness="1"
+                CornerRadius="6" Padding="10,6" Margin="0,0,0,8">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ErrorAlmacen}" Value="">
+                            <Setter Property="Visibility" Value="Collapsed"/>
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <TextBlock Text="{Binding ErrorAlmacen}" TextWrapping="Wrap" Foreground="#FF8A80"/>
+        </Border>
+
+        <!-- avisos de la sincronización (conflictos): no se pierden hasta que se cierran -->
+        <Border Background="#3A2E12" BorderBrush="{StaticResource WarnBrush}" BorderThickness="1" CornerRadius="6" Padding="10,6"
+                Margin="0,0,0,8" Visibility="{Binding HayAvisosSync, Converter={StaticResource BoolToVis}}">
+            <DockPanel>
+                <Button DockPanel.Dock="Right" Content="✕" Width="28" Padding="0" VerticalAlignment="Top"
+                        Command="{Binding CerrarAvisosSyncCommand}" ToolTip="Ya los vi"/>
+                <StackPanel>
+                    <TextBlock Text="☁ OTRA SUCURSAL CAMBIÓ LO MISMO: SE CARGÓ LA VERSIÓN DEL SERVIDOR" Foreground="{StaticResource WarnBrush}"
+                               FontWeight="Bold" FontSize="12"/>
+                    <TextBlock Text="{Binding AvisosSyncTexto}" TextWrapping="Wrap" FontSize="12.5" Margin="0,2,0,0"/>
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        </StackPanel>
+
+        <TabControl Grid.Row="1" SelectedIndex="{Binding SelectedTabIndex}">
+            <!-- ============================== COLA ============================== -->
+            <TabItem Header="Cola">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- manufacturado: avisa al cliente -->
+                    <Border Grid.Row="0" Background="#1E4D2B" BorderBrush="{StaticResource OkBrush}" BorderThickness="1"
+                            CornerRadius="6" Padding="10,6" Margin="0,0,0,8"
+                            Visibility="{Binding BannerVisible, Converter={StaticResource BoolToVis}}">
+                        <DockPanel>
+                            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                                <Button Content="Avisar al cliente" Style="{StaticResource AccentButton}" Command="{Binding AvisarBannerCommand}"
+                                        ToolTip="Abre WhatsApp con el mensaje ya escrito"/>
+                                <Button Content="Copiar mensaje" Margin="8,0,0,0" Command="{Binding CopiarBannerCommand}"/>
+                                <Button Content="✕" Margin="8,0,0,0" Width="28" Padding="0" Command="{Binding CerrarBannerCommand}"/>
+                            </StackPanel>
+                            <TextBlock Text="{Binding BannerTexto}" VerticalAlignment="Center" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- acciones -->
+                    <DockPanel Grid.Row="1" Margin="0,0,0,8">
+                        <StackPanel Orientation="Horizontal" IsEnabled="{Binding HaySeleccion}">
+                            <Button Content="▲ Subir" Command="{Binding SubirCommand}" ToolTip="Adelantar un lugar en la cola"/>
+                            <Button Content="▼ Bajar" Margin="6,0,0,0" Command="{Binding BajarCommand}" ToolTip="Atrasar un lugar en la cola"/>
+                            <Button Content="▶ FABRICAR" Margin="16,0,0,0" Style="{StaticResource BigButton}" Command="{Binding FabricarCommand}"
+                                    ToolTip="Carga en la ventana principal el siguiente programa pendiente (dos caras: abre el asistente). La máquina arranca solo con «INICIO»."/>
+                            <Button Content="Marcar manufacturado" Margin="16,0,0,0" Command="{Binding MarcarManufacturadoCommand}"/>
+                            <Button Content="Abrir carpeta" Margin="6,0,0,0" Command="{Binding AbrirCarpetaCommand}"/>
+                            <Button Content="Cancelar trabajo" Margin="6,0,0,0" Command="{Binding CancelarTrabajoCommand}"/>
+                        </StackPanel>
+                        <ProgressBar DockPanel.Dock="Left" Width="90" Height="10" Margin="12,0,0,0" IsIndeterminate="{Binding PreparandoArchivos}"
+                                     Visibility="{Binding PreparandoArchivos, Converter={StaticResource BoolToVis}}"
+                                     Background="#1A1B20" Foreground="{StaticResource AccentBrush}" BorderThickness="0"
+                                     ToolTip="Bajando el original y regenerando los programas…"/>
+                        <TextBlock Text="{Binding ColaResumen}" Style="{StaticResource Muted}" VerticalAlignment="Center"
+                                   HorizontalAlignment="Right" TextAlignment="Right" Margin="12,0,0,0"/>
+                    </DockPanel>
+
+                    <Grid Grid.Row="2">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" MinWidth="420"/>
+                            <ColumnDefinition Width="8"/>
+                            <ColumnDefinition Width="360" MinWidth="300"/>
+                        </Grid.ColumnDefinitions>
+
+                        <DataGrid ItemsSource="{Binding Cola}" SelectedItem="{Binding Seleccionado}">
+                            <DataGrid.RowStyle>
+                                <Style TargetType="DataGridRow">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding EsSiguiente}" Value="True">
+                                            <Setter Property="Background" Value="#1D3B2A"/>
+                                            <Setter Property="FontWeight" Value="SemiBold"/>
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </DataGrid.RowStyle>
+                            <DataGrid.Columns>
+                                <DataGridTemplateColumn Header="#" Width="Auto">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding PosicionTexto}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding EsSiguiente}" Value="True">
+                                                                <Setter Property="Foreground" Value="{StaticResource OkBrush}"/>
+                                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTextColumn Header="Folio" Binding="{Binding Folio}" Width="Auto"/>
+                                <DataGridTextColumn x:Name="ColSucursal" Header="Sucursal" Binding="{Binding Sucursal}" Width="Auto"/>
+                                <DataGridTextColumn Header="Cliente" Binding="{Binding Cliente}" Width="*" MinWidth="70"/>
+                                <DataGridTextColumn Header="Placa" Binding="{Binding Placa}" Width="*" MinWidth="70"/>
+                                <DataGridTextColumn Header="Medida mm" Binding="{Binding Medida}" Width="Auto"/>
+                                <DataGridTextColumn Header="Caras" Binding="{Binding Caras}" Width="Auto"/>
+                                <DataGridTextColumn Header="Cant." Binding="{Binding Cantidad}" Width="Auto"/>
+                                <DataGridTextColumn Header="Min" Binding="{Binding Minutos}" Width="Auto"/>
+                                <DataGridTextColumn Header="Total" Binding="{Binding Total}" Width="Auto"/>
+                                <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="Auto"/>
+                                <DataGridTemplateColumn Header="Promesa" Width="66">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Promesa}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Vencida}" Value="True">
+                                                                <Setter Property="Foreground" Value="#FF6E6A"/>
+                                                                <Setter Property="FontWeight" Value="Bold"/>
+                                                                <Setter Property="ToolTip" Value="La fecha promesa ya pasó"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                                <DataGridTemplateColumn Header="Avisos" Width="92">
+                                    <DataGridTemplateColumn.CellTemplate>
+                                        <DataTemplate>
+                                            <TextBlock Text="{Binding Marcas}">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Forzado}" Value="True">
+                                                                <Setter Property="Foreground" Value="#FF6E6A"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </DataTemplate>
+                                    </DataGridTemplateColumn.CellTemplate>
+                                </DataGridTemplateColumn>
+                            </DataGrid.Columns>
+                        </DataGrid>
+
+                        <GridSplitter Grid.Column="1" Width="8" HorizontalAlignment="Stretch" Background="Transparent"/>
+
+                        <!-- detalle del seleccionado -->
+                        <Border Grid.Column="2" Style="{StaticResource PanelStyle}" Padding="0">
+                            <Grid>
+                                <TextBlock Text="Selecciona un trabajo de la cola (o registra uno en «Nuevo trabajo»)." Margin="12">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource Muted}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HaySeleccion}" Value="True">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="12"
+                                              Visibility="{Binding HaySeleccion, Converter={StaticResource BoolToVis}}">
+                                    <StackPanel>
+                                        <TextBlock Text="{Binding DetalleTitulo}" FontSize="16" FontWeight="Bold" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding DetalleCliente}" FontSize="13" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                        <TextBlock Text="{Binding DetalleEstado}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+
+                                        <Border Background="#3A2E12" BorderBrush="{StaticResource WarnBrush}" BorderThickness="1" CornerRadius="4"
+                                                Padding="8,5" Margin="0,8,0,0"
+                                                Visibility="{Binding DetalleDosCaras, Converter={StaticResource BoolToVis}}">
+                                            <TextBlock TextWrapping="Wrap" Foreground="{StaticResource WarnBrush}" FontSize="12"
+                                                       Text="Dos caras: «FABRICAR» abre el asistente de dos caras, que genera sus propios programas en la carpeta cnc del trabajo. Los .nc de abajo son de referencia; al terminar, márcalo con «Marcar manufacturado»."/>
+                                        </Border>
+
+                                        <TextBlock Text="PROGRAMAS (en orden)" Style="{StaticResource PanelTitle}" Margin="0,12,0,4"/>
+                                        <ItemsControl ItemsSource="{Binding DetalleArchivos}">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Grid Margin="0,4">
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="Auto"/>
+                                                            <ColumnDefinition Width="*"/>
+                                                        </Grid.ColumnDefinitions>
+                                                        <CheckBox IsChecked="{Binding Hecho}" Margin="0,2,8,0" VerticalAlignment="Top"
+                                                                  ToolTip="Hecho (márcalo o desmárcalo a mano)"/>
+                                                        <StackPanel Grid.Column="1">
+                                                            <TextBlock TextWrapping="Wrap" FontSize="12.5">
+                                                                <Run Text="{Binding Orden, Mode=OneWay}"/><Run Text=". "/><Run Text="{Binding Nombre, Mode=OneWay}"/>
+                                                            </TextBlock>
+                                                            <TextBlock Text="{Binding Herramienta}" Style="{StaticResource Muted}" FontSize="11.5"/>
+                                                            <Button Content="▶ Cargar en la máquina" HorizontalAlignment="Left" Margin="0,3,0,0" Padding="8,3" FontSize="12"
+                                                                    Command="{Binding DataContext.CargarArchivoCommand, RelativeSource={RelativeSource AncestorType=Window}}"
+                                                                    CommandParameter="{Binding}"/>
+                                                        </StackPanel>
+                                                    </Grid>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+
+                                        <TextBlock Text="COTIZACIÓN" Style="{StaticResource PanelTitle}" Margin="0,12,0,4"/>
+                                        <TextBlock Text="{Binding DetalleCotizacion}" FontSize="12" TextWrapping="Wrap"/>
+
+                                        <TextBlock Text="HALLAZGOS" Style="{StaticResource PanelTitle}" Margin="0,12,0,4"/>
+                                        <ItemsControl ItemsSource="{Binding DetalleHallazgos}" ItemTemplate="{StaticResource HallazgoTemplate}"/>
+
+                                        <TextBlock Text="NOTAS" Style="{StaticResource PanelTitle}" Margin="0,12,0,4"/>
+                                        <TextBox Text="{Binding DetalleNotas, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                                 TextWrapping="Wrap" MinHeight="60" VerticalContentAlignment="Top"/>
+                                        <Button Content="Guardar notas" HorizontalAlignment="Left" Margin="0,6,0,0" Command="{Binding GuardarNotasCommand}"/>
+                                    </StackPanel>
+                                </ScrollViewer>
+                            </Grid>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </TabItem>
+
+            <!-- ============================== NUEVO TRABAJO ============================== -->
+            <TabItem Header="Nuevo trabajo">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="10"/>
+                        <ColumnDefinition Width="430"/>
+                    </Grid.ColumnDefinitions>
+
+                    <!-- izquierda: origen + resultado -->
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Style="{StaticResource PanelStyle}">
+                                <StackPanel>
+                                    <TextBlock Text="PLACA DEL CLIENTE (ZIP de fabricación o carpeta con los Gerber; también puedes arrastrarla aquí)" Style="{StaticResource PanelTitle}" TextWrapping="Wrap"/>
+                                    <DockPanel>
+                                        <Button DockPanel.Dock="Right" Content="Elegir carpeta…" Margin="6,0,0,0" Command="{Binding ElegirCarpetaCommand}"/>
+                                        <Button DockPanel.Dock="Right" Content="Elegir ZIP…" Margin="6,0,0,0" Command="{Binding ElegirZipCommand}"/>
+                                        <TextBox Text="{Binding OrigenRuta, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </DockPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                        <TextBlock Text="Caras:" Style="{StaticResource FieldLabel}"/>
+                                        <ComboBox Width="130" ItemsSource="{Binding OpcionesCaras}" SelectedIndex="{Binding CarasIndex}"
+                                                  ToolTip="Automático = lo que traiga la placa. 1 o 2 = cotizar a esas caras.">
+                                            <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="Black"/></DataTemplate></ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <Button Content="🔍 ANALIZAR" Margin="12,0,0,0" Style="{StaticResource BigButton}"
+                                                Command="{Binding AnalizarCommand}" IsEnabled="{Binding Ocupado, Converter={StaticResource Inverse}}"/>
+                                        <ProgressBar Width="120" Height="10" Margin="12,0,0,0" IsIndeterminate="{Binding Ocupado}"
+                                                     Visibility="{Binding Ocupado, Converter={StaticResource BoolToVis}}"
+                                                     Background="#1A1B20" Foreground="{StaticResource AccentBrush}" BorderThickness="0"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+
+                            <!-- veredicto grande -->
+                            <Border Background="{Binding VeredictoFondo}" CornerRadius="8" Padding="14,10" Margin="0,10,0,0">
+                                <DockPanel>
+                                    <Button DockPanel.Dock="Right" Content="📋 Copiar reporte para el cliente" VerticalAlignment="Center"
+                                            Command="{Binding CopiarReporteCommand}" IsEnabled="{Binding HayAnalisis}"
+                                            ToolTip="Texto listo para WhatsApp o correo: veredicto, errores y avisos con cómo resolverlos"/>
+                                    <TextBlock Text="{Binding VeredictoGrande}" FontSize="24" FontWeight="Bold" TextWrapping="Wrap" VerticalAlignment="Center"/>
+                                </DockPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource PanelStyle}" Margin="0,10,0,0"
+                                    Visibility="{Binding HayCotizacion, Converter={StaticResource BoolToVis}}">
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                    </Grid.RowDefinitions>
+                                    <TextBlock Text="Placa / CAD" Style="{StaticResource FieldLabel}"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding DatosPlaca}" TextWrapping="Wrap" Margin="0,2"/>
+                                    <TextBlock Grid.Row="1" Text="Medida" Style="{StaticResource FieldLabel}"/>
+                                    <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding DatosMedida}" TextWrapping="Wrap" Margin="0,2"/>
+                                    <TextBlock Grid.Row="2" Text="Brocas" Style="{StaticResource FieldLabel}"/>
+                                    <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DatosBrocas}" TextWrapping="Wrap" Margin="0,2"/>
+                                    <TextBlock Grid.Row="3" Text="Tiempo" Style="{StaticResource FieldLabel}"/>
+                                    <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding DatosTiempo}" TextWrapping="Wrap" Margin="0,2"/>
+                                </Grid>
+                            </Border>
+
+                            <StackPanel Margin="0,10,0,0">
+                                <TextBlock Text="ERRORES (así no se puede fabricar)" Foreground="#FF6E6A" Margin="0,0,0,4">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PanelTitle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HallazgosError.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ItemsControl ItemsSource="{Binding HallazgosError}" ItemTemplate="{StaticResource HallazgoTemplate}"/>
+                                <TextBlock Text="AVISOS (se puede fabricar, pero revisa)" Foreground="{StaticResource WarnBrush}" Margin="0,8,0,4">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PanelTitle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HallazgosAviso.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ItemsControl ItemsSource="{Binding HallazgosAviso}" ItemTemplate="{StaticResource HallazgoTemplate}"/>
+                                <TextBlock Text="PARA SABER" Margin="0,8,0,4">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource PanelTitle}">
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HallazgosInfo.Count}" Value="0">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <ItemsControl ItemsSource="{Binding HallazgosInfo}" ItemTemplate="{StaticResource HallazgoTemplate}"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- derecha: cotización + cliente -->
+                    <ScrollViewer Grid.Column="2" VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <Border Style="{StaticResource PanelStyle}" IsEnabled="{Binding HayAnalisis}">
+                                <StackPanel>
+                                    <TextBlock Text="COTIZACIÓN (por pieza)" Style="{StaticResource PanelTitle}"/>
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="Broca de desbaste (desgaste)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Grid.Column="1" Text="{Binding CostoDesbaste}" HorizontalAlignment="Right"/>
+                                        <TextBlock Grid.Row="1" Text="Brocas de perforación" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Grid.Row="1" Grid.Column="1" Text="{Binding CostoPerforacion}" HorizontalAlignment="Right"/>
+                                        <TextBlock Grid.Row="2" Text="Máquina (amortizada)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding CostoMaquina}" HorizontalAlignment="Right"/>
+                                        <TextBlock Grid.Row="3" Text="Costo total" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
+                                        <TextBlock Grid.Row="3" Grid.Column="1" Text="{Binding CostoTotal}" HorizontalAlignment="Right" FontWeight="SemiBold"/>
+                                        <TextBlock Grid.Row="4" Text="Precio mínimo" Style="{StaticResource FieldLabel}" Margin="0,6,8,0"/>
+                                        <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PrecioMinimoTexto}" HorizontalAlignment="Right" Margin="0,6,0,0"/>
+                                        <TextBlock Grid.Row="5" Text="Tarifa" Style="{StaticResource FieldLabel}"/>
+                                        <TextBlock Grid.Row="5" Grid.Column="1" Text="{Binding TarifaTexto}" HorizontalAlignment="Right" TextWrapping="Wrap" MaxWidth="260" TextAlignment="Right"/>
+                                        <TextBlock Grid.Row="6" Text="Sugerido" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
+                                        <TextBlock Grid.Row="6" Grid.Column="1" Text="{Binding SugeridoTexto}" HorizontalAlignment="Right"
+                                                   FontWeight="Bold" Foreground="{StaticResource AccentBrush}"/>
+                                    </Grid>
+
+                                    <Grid Margin="0,10,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="Cantidad" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding CotCantidad, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <TextBlock Grid.Row="1" Text="Baquelita $ (aparte)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding CotBaquelita, UpdateSourceTrigger=PropertyChanged}"/>
+                                        <TextBlock Grid.Row="2" Text="Precio final por pieza $" Style="{StaticResource FieldLabel}" FontWeight="SemiBold"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" Width="110" HorizontalAlignment="Left" FontWeight="Bold"
+                                                 Text="{Binding CotPrecioFinal, UpdateSourceTrigger=PropertyChanged}"/>
+                                    </Grid>
+                                    <TextBlock Text="{Binding CotError}" Style="{StaticResource ErrorText}" Margin="0,4,0,0"/>
+                                    <TextBlock Text="{Binding MargenVivo}" Margin="0,6,0,0" FontSize="13">
+                                        <TextBlock.Style>
+                                            <Style TargetType="TextBlock">
+                                                <Setter Property="Foreground" Value="{StaticResource OkBrush}"/>
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding PrecioBajoMinimo}" Value="True">
+                                                        <Setter Property="Foreground" Value="#FF6E6A"/>
+                                                        <Setter Property="FontWeight" Value="Bold"/>
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </TextBlock.Style>
+                                    </TextBlock>
+                                    <TextBlock Text="{Binding TotalVivo}" FontSize="18" FontWeight="Bold" Margin="0,4,0,0" TextWrapping="Wrap"/>
+                                </StackPanel>
+                            </Border>
+
+                            <Border Style="{StaticResource PanelStyle}" Margin="0,10,0,0" IsEnabled="{Binding HayAnalisis}">
+                                <StackPanel>
+                                    <TextBlock Text="CLIENTE" Style="{StaticResource PanelTitle}"/>
+                                    <TextBlock Text="Nombre *" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox Text="{Binding NuevoCliente, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <TextBlock Text="{Binding ClienteError}" Style="{StaticResource ErrorText}"/>
+                                    <TextBlock Text="Teléfono (WhatsApp, 10 dígitos) *" Style="{StaticResource FieldLabel}" Margin="0,4,0,0"/>
+                                    <TextBox Text="{Binding NuevoTelefono, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <TextBlock Text="{Binding TelefonoError}" Style="{StaticResource ErrorText}"/>
+                                    <TextBlock Text="Fecha promesa (opcional)" Style="{StaticResource FieldLabel}" Margin="0,4,0,0"/>
+                                    <DatePicker SelectedDate="{Binding NuevaFechaPromesa}" HorizontalAlignment="Left" Width="160"/>
+                                    <TextBlock Text="Notas" Style="{StaticResource FieldLabel}" Margin="0,4,0,0"/>
+                                    <TextBox Text="{Binding NuevasNotas, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="48" VerticalContentAlignment="Top"/>
+                                    <CheckBox Content="Registrar de todos modos (no fabricable)" Margin="0,8,0,0" Foreground="#FF6E6A"
+                                              IsChecked="{Binding ForzarNoFabricable}"
+                                              Visibility="{Binding EsNoFabricable, Converter={StaticResource BoolToVis}}"/>
+                                    <Button Content="✔ REGISTRAR Y AGENDAR" Margin="0,10,0,0" Height="42" Style="{StaticResource BigButton}"
+                                            Command="{Binding RegistrarTrabajoCommand}" IsEnabled="{Binding PuedeRegistrar}"/>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Grid>
+            </TabItem>
+
+            <!-- ============================== HISTORIAL ============================== -->
+            <TabItem Header="Historial">
+                <DockPanel>
+                    <DockPanel DockPanel.Dock="Top" Margin="0,0,0,8">
+                        <TextBlock Text="Buscar:" Style="{StaticResource FieldLabel}"/>
+                        <TextBox Width="260" Text="{Binding Busqueda, UpdateSourceTrigger=PropertyChanged}"
+                                 ToolTip="Cliente, folio, placa o teléfono"/>
+                        <StackPanel Orientation="Horizontal" Margin="16,0,0,0" IsEnabled="{Binding HayHistorialSeleccionado}">
+                            <Button Content="Avisar al cliente" Style="{StaticResource AccentButton}" Command="{Binding AvisarClienteCommand}"
+                                    ToolTip="Abre WhatsApp con el mensaje ya escrito"/>
+                            <Button Content="Copiar mensaje" Margin="6,0,0,0" Command="{Binding CopiarMensajeCommand}"/>
+                            <Button Content="Marcar entregado" Margin="6,0,0,0" Command="{Binding MarcarEntregadoCommand}"/>
+                            <CheckBox Content="Pagado" Margin="12,0,0,0" IsChecked="{Binding HistorialPagado}"/>
+                            <Button Content="Abrir carpeta" Margin="12,0,0,0" Command="{Binding AbrirCarpetaHistorialCommand}"/>
+                        </StackPanel>
+                    </DockPanel>
+                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding HistorialDetalle}" Style="{StaticResource Muted}" Margin="0,8,0,0"/>
+                    <DataGrid ItemsSource="{Binding Historial}" SelectedItem="{Binding SeleccionadoHistorial}">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Folio" Binding="{Binding Folio}" Width="Auto"/>
+                            <DataGridTextColumn Header="Cliente" Binding="{Binding Cliente}" Width="*" MinWidth="100"/>
+                            <DataGridTextColumn Header="Teléfono" Binding="{Binding Telefono}" Width="Auto"/>
+                            <DataGridTextColumn Header="Placa" Binding="{Binding Placa}" Width="*" MinWidth="100"/>
+                            <DataGridTextColumn Header="Estado" Binding="{Binding Estado}" Width="Auto"/>
+                            <DataGridTextColumn Header="Fecha" Binding="{Binding FechaFin}" Width="Auto"/>
+                            <DataGridTextColumn Header="Total" Binding="{Binding Total}" Width="Auto"/>
+                            <DataGridTextColumn Header="Notificado" Binding="{Binding Notificado}" Width="Auto"/>
+                            <DataGridTextColumn Header="Pagado" Binding="{Binding Pagado}" Width="Auto"/>
+                            <DataGridTextColumn Header="Entregado" Binding="{Binding Entregado}" Width="Auto"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </DockPanel>
+            </TabItem>
+
+            <!-- ============================== FINANZAS ============================== -->
+            <TabItem Header="Finanzas">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Border Style="{StaticResource PanelStyle}">
+                            <StackPanel>
+                                <TextBlock Text="FONDO PARA REPONER LA MÁQUINA" Style="{StaticResource PanelTitle}" FontSize="13"/>
+                                <TextBlock Text="{Binding FondoTitulo}" FontSize="22" FontWeight="Bold"/>
+                                <ProgressBar Height="22" Margin="0,8,0,0" Minimum="0" Maximum="100" Value="{Binding FondoPct, Mode=OneWay}"
+                                             Background="#1A1B20" Foreground="{StaticResource OkBrush}" BorderBrush="{StaticResource PanelBorderBrush}"/>
+                                <TextBlock Text="{Binding FondoDetalle}" Style="{StaticResource Muted}" FontSize="13" Margin="0,6,0,0"/>
+                            </StackPanel>
+                        </Border>
+
+                        <ItemsControl ItemsSource="{Binding Tarjetas}" Margin="0,6,0,0">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><UniformGrid Columns="3"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PanelStyle}" Margin="0,4,8,4">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Titulo}" Style="{StaticResource PanelTitle}" Margin="0,0,0,4"/>
+                                            <TextBlock Text="{Binding Valor}" FontSize="20" FontWeight="Bold"/>
+                                            <TextBlock Text="{Binding Detalle}" Style="{StaticResource Muted}" FontSize="11.5"/>
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+
+                        <Border Style="{StaticResource PanelStyle}" Margin="0,6,0,0">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.ColumnSpan="3" Text="DESGASTE DE BROCAS" Style="{StaticResource PanelTitle}"/>
+                                <TextBlock Grid.Row="1" Text="Desbaste (V-bit)" Style="{StaticResource FieldLabel}" Width="120"/>
+                                <ProgressBar Grid.Row="1" Grid.Column="1" Height="16" Minimum="0" Maximum="100" Value="{Binding DesbastePct, Mode=OneWay}"
+                                             Foreground="{Binding DesbasteColor}" Background="#1A1B20" BorderThickness="0"/>
+                                <Button Grid.Row="1" Grid.Column="2" Content="Cambié la broca de desbaste" Margin="10,0,0,0" Command="{Binding CambieDesbasteCommand}"/>
+                                <TextBlock Grid.Row="2" Grid.Column="1" Text="{Binding DesbasteTexto}" Style="{StaticResource Muted}" Margin="0,2,0,8"/>
+                                <TextBlock Grid.Row="3" Text="Perforación" Style="{StaticResource FieldLabel}" Width="120"/>
+                                <ProgressBar Grid.Row="3" Grid.Column="1" Height="16" Minimum="0" Maximum="100" Value="{Binding PerforacionPct, Mode=OneWay}"
+                                             Foreground="{Binding PerforacionColor}" Background="#1A1B20" BorderThickness="0"/>
+                                <Button Grid.Row="3" Grid.Column="2" Content="Cambié la broca de perforación" Margin="10,0,0,0" Command="{Binding CambiePerforacionCommand}"/>
+                                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding PerforacionTexto}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+                            </Grid>
+                        </Border>
+
+                        <Border Style="{StaticResource PanelStyle}" Margin="0,10,0,0">
+                            <StackPanel>
+                                <TextBlock Text="GASTOS" Style="{StaticResource PanelTitle}"/>
+                                <WrapPanel>
+                                    <DatePicker SelectedDate="{Binding NuevoGastoFecha}" Width="130" Margin="0,2,8,2"/>
+                                    <TextBlock Text="Concepto" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox Width="240" Margin="0,2,8,2" Text="{Binding NuevoGastoConcepto, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <ComboBox Width="120" Margin="0,2,8,2" ItemsSource="{Binding Categorias}"
+                                              SelectedValuePath="Key" SelectedValue="{Binding NuevoGastoCategoria}">
+                                        <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding Value}" Foreground="Black"/></DataTemplate></ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <TextBlock Text="Monto $" Style="{StaticResource FieldLabel}"/>
+                                    <TextBox Width="90" Margin="0,2,8,2" Text="{Binding NuevoGastoMonto, UpdateSourceTrigger=PropertyChanged}"/>
+                                    <Button Content="+ Agregar gasto" Style="{StaticResource AccentButton}" Command="{Binding AgregarGastoCommand}"/>
+                                    <Button Content="Eliminar seleccionado" Margin="8,0,0,0" Command="{Binding EliminarGastoCommand}"/>
+                                </WrapPanel>
+                                <DataGrid ItemsSource="{Binding Gastos}" SelectedItem="{Binding GastoSeleccionado}" Height="220" Margin="0,8,0,0">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Fecha" Binding="{Binding Fecha}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Concepto" Binding="{Binding Concepto}" Width="*"/>
+                                        <DataGridTextColumn Header="Categoría" Binding="{Binding Categoria}" Width="Auto"/>
+                                        <DataGridTextColumn Header="Monto" Binding="{Binding Monto}" Width="Auto"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </StackPanel>
+                        </Border>
+                    </StackPanel>
+                </ScrollViewer>
+            </TabItem>
+
+            <!-- ============================== CONFIGURACIÓN ============================== -->
+            <TabItem Header="Configuración">
+                <DockPanel x:Name="ConfigPanel">
+                    <DockPanel DockPanel.Dock="Bottom" Margin="0,8,0,0">
+                        <Button Content="💾 Guardar" Style="{StaticResource BigButton}" Click="GuardarConfig_Click"/>
+                        <Button Content="Descartar cambios" Margin="8,0,0,0" Command="{Binding DescartarCambiosConfiguracionCommand}"/>
+                        <Button Content="Restablecer valores" Margin="8,0,0,0" Command="{Binding RestablecerConfiguracionCommand}"/>
+                        <TextBlock Text="{Binding ConfigEstado}" Style="{StaticResource Muted}" VerticalAlignment="Center" Margin="12,0,0,0"/>
+                    </DockPanel>
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel>
+                                <Border Style="{StaticResource PanelStyle}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.ColumnSpan="2" Text="MÁQUINA, BROCAS Y PRECIOS" Style="{StaticResource PanelTitle}"/>
+                                        <TextBlock Grid.Row="1" Text="Costo de la máquina $ (meta del fondo)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.CostoMaquina}"/>
+                                        <TextBlock Grid.Row="2" Text="Vida útil de la máquina (horas)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.VidaUtilMaquinaHoras}"/>
+                                        <TextBlock Grid.Row="3" Text="Costo broca de desbaste $" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.CostoBrocaDesbaste}"/>
+                                        <TextBlock Grid.Row="4" Text="Vida broca de desbaste (cm² por cara)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.VidaBrocaDesbasteCm2}"/>
+                                        <TextBlock Grid.Row="5" Text="Costo broca de perforación $" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.CostoBrocaPerforacion}"/>
+                                        <TextBlock Grid.Row="6" Text="Vida broca de perforación (orificios)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.VidaBrocaPerforacionOrificios}"/>
+                                        <TextBlock Grid.Row="7" Text="Margen mínimo sobre el costo (%)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.MargenMinimoPct}"/>
+                                        <TextBlock Grid.Row="8" Text="% de (precio − brocas) que va al fondo" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="8" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.PorcentajeUtilidadAlFondo}"/>
+                                        <TextBlock Grid.Row="9" Text="Factor de precio para dos caras" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="9" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.FactorDobleCara}"/>
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource PanelStyle}" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="TARIFAS POR MEDIDA (una cara; se cobra la más barata en la que cabe)" Style="{StaticResource PanelTitle}" TextWrapping="Wrap"/>
+                                        <DataGrid ItemsSource="{Binding TarifasEdit}" SelectedItem="{Binding TarifaSeleccionada}"
+                                                  IsReadOnly="False" Height="170">
+                                            <DataGrid.Columns>
+                                                <DataGridTextColumn Header="Ancho (cm)" Binding="{Binding AnchoCm, ValidatesOnExceptions=True}" Width="*"/>
+                                                <DataGridTextColumn Header="Alto (cm)" Binding="{Binding AltoCm, ValidatesOnExceptions=True}" Width="*"/>
+                                                <DataGridTextColumn Header="Precio $" Binding="{Binding Precio, ValidatesOnExceptions=True}" Width="*"/>
+                                            </DataGrid.Columns>
+                                        </DataGrid>
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <Button Content="+ Agregar tarifa" Command="{Binding AgregarTarifaCommand}"/>
+                                            <Button Content="Quitar seleccionada" Margin="8,0,0,0" Command="{Binding QuitarTarifaCommand}"/>
+                                        </StackPanel>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource PanelStyle}" Margin="0,10,0,0">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.ColumnSpan="2" Text="TIEMPOS PARA ESTIMAR" Style="{StaticResource PanelTitle}"/>
+                                        <TextBlock Grid.Row="1" Text="Segundos por cambio de herramienta" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.SegundosPorCambioHerramienta}"/>
+                                        <TextBlock Grid.Row="2" Text="Segundos extra por barreno" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.SegundosExtraPorBarreno}"/>
+                                        <TextBlock Grid.Row="3" Text="Segundos por bajada de aislamiento" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.SegundosPorBajadaAislamiento}"/>
+                                    </Grid>
+                                </Border>
+                            </StackPanel>
+
+                            <StackPanel Grid.Column="2">
+                                <Border Style="{StaticResource PanelStyle}">
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                            <RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/><RowDefinition/>
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Grid.ColumnSpan="2" Text="REGLAS DEL TALLER" Style="{StaticResource PanelTitle}"/>
+                                        <TextBlock Grid.Row="1" Text="Recorrido X (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="1" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.RecorridoXMm}"/>
+                                        <TextBlock Grid.Row="2" Text="Recorrido Y (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="2" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.RecorridoYMm}"/>
+                                        <TextBlock Grid.Row="3" Text="Separación mínima entre pistas (mm): menos = no se acepta" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="3" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.SeparacionMinimaMm}"/>
+                                        <TextBlock Grid.Row="4" Text="Separación recomendada (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="4" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.SeparacionRecomendadaMm}"/>
+                                        <TextBlock Grid.Row="5" Text="Pista mínima (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="5" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.PistaMinimaMm}"/>
+                                        <TextBlock Grid.Row="6" Text="Broca más chica del taller (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="6" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.BrocaMinimaMm}"/>
+                                        <TextBlock Grid.Row="7" Text="Broca más grande (mm)" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="7" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.BrocaMaximaMm}"/>
+                                        <TextBlock Grid.Row="8" Text="Máximo de diámetros distintos" Style="{StaticResource FieldLabel}"/>
+                                        <TextBox Grid.Row="8" Grid.Column="1" Style="{StaticResource NumBox}" Text="{Binding ConfigEdit.MaxDiametrosDistintos}"/>
+                                        <CheckBox Grid.Row="9" Grid.ColumnSpan="2" Content="Un solo archivo con cambios de herramienta" Margin="0,6,0,0"
+                                                  IsChecked="{Binding ConfigEdit.UnSoloArchivo}"
+                                                  ToolTip="Aislamiento y barrenos en un solo .nc, con pausa en cada cambio. Si no, un archivo por herramienta. El contorno siempre va aparte."/>
+                                    </Grid>
+                                </Border>
+
+                                <Border Style="{StaticResource PanelStyle}" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="CARPETA DE DATOS" Style="{StaticResource PanelTitle}"/>
+                                        <DockPanel>
+                                            <Button DockPanel.Dock="Right" Content="Abrir" Margin="6,0,0,0" Command="{Binding AbrirCarpetaDatosCommand}"/>
+                                            <Button DockPanel.Dock="Right" Content="Elegir…" Margin="6,0,0,0" Command="{Binding ElegirCarpetaDatosCommand}"/>
+                                            <TextBox Text="{Binding CarpetaDatosEdit, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </DockPanel>
+                                        <TextBlock Style="{StaticResource Muted}" Margin="0,4,0,0"
+                                                   Text="Cambiarla NO mueve los trabajos que ya existen: se quedan en la carpeta anterior."/>
+                                        <TextBlock Style="{StaticResource Muted}" Margin="0,2,0,0" FontSize="11">
+                                            <Run Text="Configuración guardada en: "/><Run Text="{Binding RutaConfiguracion, Mode=OneWay}"/>
+                                        </TextBlock>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource PanelStyle}" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="DÓNDE SE GUARDAN LOS DATOS" Style="{StaticResource PanelTitle}"/>
+                                        <RadioButton Content="En esta computadora (local)" IsChecked="{Binding ModoLocalEdit}" Foreground="{StaticResource TextBrush}" Margin="0,2"/>
+                                        <RadioButton Content="En un servidor (varias sucursales)" IsChecked="{Binding ModoRemotoEdit}" Foreground="{StaticResource TextBrush}" Margin="0,2"/>
+                                        <StackPanel Margin="20,4,0,0" IsEnabled="{Binding ModoRemotoEdit}">
+                                            <TextBlock Text="Dirección del servidor (p. ej. http://192.168.1.50:5100/api)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox Text="{Binding ServidorUrlEdit, UpdateSourceTrigger=PropertyChanged}"/>
+                                            <TextBlock Style="{StaticResource Muted}" Foreground="{StaticResource WarnBrush}" Margin="0,2,0,2"
+                                                       Visibility="{Binding AvisoSinCifrar, Converter={StaticResource BoolToVis}}"
+                                                       Text="Con http:// (sin https) el usuario, la contraseña y los datos de clientes viajan sin cifrar."/>
+                                            <TextBlock Text="Clave de esta sucursal (p. ej. centro)" Style="{StaticResource FieldLabel}" Margin="0,4,0,0"/>
+                                            <TextBox Text="{Binding ServidorSucursalEdit, UpdateSourceTrigger=PropertyChanged}" Width="180" HorizontalAlignment="Left"/>
+                                            <TextBlock Text="Tipo de acceso" Style="{StaticResource FieldLabel}" Margin="0,6,0,0"/>
+                                            <StackPanel Orientation="Horizontal">
+                                                <RadioButton Content="Usuario y contraseña" IsChecked="{Binding AccesoUsuarioEdit}" Foreground="{StaticResource TextBrush}"/>
+                                                <RadioButton Content="Llave" IsChecked="{Binding AccesoLlaveEdit}" Foreground="{StaticResource TextBrush}" Margin="16,0,0,0"/>
+                                            </StackPanel>
+                                            <TextBlock Text="Usuario" Style="{StaticResource FieldLabel}" Margin="0,4,0,0"
+                                                       Visibility="{Binding AccesoUsuarioEdit, Converter={StaticResource BoolToVis}}"/>
+                                            <TextBox Text="{Binding ServidorUsuarioEdit, UpdateSourceTrigger=PropertyChanged}" Width="180" HorizontalAlignment="Left"
+                                                     Visibility="{Binding AccesoUsuarioEdit, Converter={StaticResource BoolToVis}}"/>
+                                            <TextBlock Text="Contraseña o llave" Style="{StaticResource FieldLabel}" Margin="0,4,0,0"/>
+                                            <PasswordBox x:Name="SecretoBox" Width="220" HorizontalAlignment="Left" Margin="0,2" Padding="4,3"
+                                                         Background="#1A1B20" Foreground="{StaticResource TextBrush}" CaretBrush="{StaticResource TextBrush}"
+                                                         BorderBrush="#4A4B57" PasswordChanged="SecretoBox_PasswordChanged"/>
+                                            <TextBlock Text="{Binding SecretoGuardadoTexto}" Style="{StaticResource Muted}" FontSize="11"/>
+                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                <Button Content="Probar conexión" Command="{Binding ProbarConexionCommand}"/>
+                                                <TextBlock Text="{Binding PruebaConexionTexto}" VerticalAlignment="Center" Margin="10,0,0,0"
+                                                           TextWrapping="Wrap" MaxWidth="330" FontSize="12"/>
+                                            </StackPanel>
+                                        </StackPanel>
+                                        <TextBlock Style="{StaticResource Muted}" Margin="0,8,0,0" FontSize="11"
+                                                   Text="La dirección, la sucursal, el acceso y la carpeta de datos son solo de esta computadora. Los costos, tarifas, reglas del taller y el mensaje al cliente se comparten entre sucursales en modo servidor. La contraseña o la llave se guardan cifradas para tu usuario de Windows, no en produccion.json."/>
+                                    </StackPanel>
+                                </Border>
+
+                                <Border Style="{StaticResource PanelStyle}" Margin="0,10,0,0">
+                                    <StackPanel>
+                                        <TextBlock Text="MENSAJE AL CLIENTE" Style="{StaticResource PanelTitle}"/>
+                                        <TextBox Text="{Binding PlantillaEdit, UpdateSourceTrigger=PropertyChanged}" AcceptsReturn="True"
+                                                 TextWrapping="Wrap" MinHeight="60" VerticalContentAlignment="Top"/>
+                                        <TextBlock Text="{Binding Marcadores}" Style="{StaticResource Muted}" Margin="0,2,0,0"/>
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <TextBlock Text="Prefijo de país (WhatsApp)" Style="{StaticResource FieldLabel}"/>
+                                            <TextBox Width="60" Text="{Binding PrefijoEdit, UpdateSourceTrigger=PropertyChanged}"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Vista previa:" Style="{StaticResource FieldLabel}" Margin="0,8,0,2"/>
+                                        <Border Background="#1A3A2A" CornerRadius="6" Padding="8,6">
+                                            <TextBlock Text="{Binding VistaPrevia}" TextWrapping="Wrap" FontSize="12.5"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Grid>
+                    </ScrollViewer>
+                </DockPanel>
+            </TabItem>
+        </TabControl>
+
+        <!-- barra de estado -->
+        <Border Grid.Row="2" BorderBrush="{StaticResource PanelBorderBrush}" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,6,0,0">
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Margin="12,0,0,0">
+                    <TextBlock Text="{Binding SyncTexto}" VerticalAlignment="Center" FontSize="12.5" Foreground="{StaticResource AccentBrush}"
+                               ToolTip="Dónde están los datos de producción (Configuración → Dónde se guardan los datos)"/>
+                    <Button Content="Sincronizar ahora" Margin="8,0,0,0" Padding="8,2" FontSize="12"
+                            Command="{Binding SincronizarAhoraCommand}"
+                            Visibility="{Binding EsRemoto, Converter={StaticResource BoolToVis}}"/>
+                </StackPanel>
+                <TextBlock Text="{Binding EstadoTexto}" TextWrapping="Wrap" FontSize="12.5" VerticalAlignment="Center"/>
+            </DockPanel>
+        </Border>
+    </Grid>
+</Window>

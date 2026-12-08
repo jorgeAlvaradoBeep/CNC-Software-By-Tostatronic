@@ -19,6 +19,11 @@ public partial class MainWindow : Window
         InitializeComponent();
         _vm = new MainViewModel();
         DataContext = _vm;
+        // producción vive toda la sesión: marca los programas de los trabajos aunque su ventana esté cerrada
+        _produccion = new ProduccionService(_vm);
+        _produccion.Cambio += UpdateProduccionButton;
+        _produccion.EstadoSincronizacion += UpdateProduccionButton;
+        UpdateProduccionButton();
         _vm.ConsoleScrollRequested += () =>
         {
             if (ConsoleList.Items.Count > 0)
@@ -102,6 +107,12 @@ public partial class MainWindow : Window
             w.Show();
             if (args.Length > 1 && File.Exists(args[1]))
                 w.LoadFromText(File.ReadAllText(args[1]), Path.GetFileName(args[1]), Path.GetFullPath(args[1]));
+        }
+        else if (args[0].Equals("--produccion", StringComparison.OrdinalIgnoreCase))
+        {
+            var w = OpenProduccion();
+            if (args.Length > 1 && (File.Exists(args[1]) || Directory.Exists(args[1])))
+                w.AbrirOrigen(Path.GetFullPath(args[1]));
         }
         else if (args[0].Equals("--gerber", StringComparison.OrdinalIgnoreCase))
         {
@@ -194,6 +205,40 @@ public partial class MainWindow : Window
     private void OpenRepaso_Click(object sender, RoutedEventArgs e)
     {
         new RepasoWindow(_vm) { Owner = this }.Show();
+    }
+
+    // ---- producción ----
+
+    private readonly ProduccionService _produccion;
+    private ProduccionWindow? _produccionWindow;
+
+    /// <summary>Abre la ventana de Producción, o la trae al frente si ya está abierta.</summary>
+    private ProduccionWindow OpenProduccion()
+    {
+        if (_produccionWindow != null)
+        {
+            if (_produccionWindow.WindowState == WindowState.Minimized)
+                _produccionWindow.WindowState = WindowState.Normal;
+            _produccionWindow.Activate();
+            return _produccionWindow;
+        }
+        var w = new ProduccionWindow(_produccion, _vm) { Owner = this };
+        w.Closed += (_, _) => _produccionWindow = null;
+        _produccionWindow = w;
+        w.Show();
+        return w;
+    }
+
+    private void OpenProduccion_Click(object sender, RoutedEventArgs e) => OpenProduccion();
+
+    /// <summary>"Producción (3)…" si hay trabajos en la cola; "☁2" discreto si hay cambios sin subir al servidor.</summary>
+    private void UpdateProduccionButton()
+    {
+        int n = _produccion.TrabajosEnCola;
+        int pend = _produccion.PendientesSync;
+        ProduccionButton.Content = (n > 0 ? $"Producción ({n})…" : "Producción…") + (pend > 0 ? $" ☁{pend}" : "");
+        ProduccionButton.ToolTip = "Trabajos del taller: revisar y cotizar placas, cola de fabricación, avisos al cliente y finanzas" +
+                                   (_produccion.EsRemoto ? "\nDatos en el servidor: " + _produccion.TextoSync : "");
     }
 
     private void Window_Closing(object? sender, System.ComponentModel.CancelEventArgs e)

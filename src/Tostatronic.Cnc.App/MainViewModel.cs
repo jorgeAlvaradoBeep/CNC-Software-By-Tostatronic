@@ -60,11 +60,24 @@ public partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool canChangeRaster = true;
     [ObservableProperty] private string probeEstimateText = "";
 
+    /// <summary>M6 con toque automático de Z en X0 Y0 (<see cref="MachineSettings.AutoToolChange"/>).</summary>
+    [ObservableProperty] private bool autoToolChange;
+    /// <summary>Altura de cambio de herramienta en mm (<see cref="MachineSettings.ToolChangeZMm"/>), como texto editable.</summary>
+    [ObservableProperty] private string toolChangeZText = "";
+
     /// <summary>Separaciones entre puntos de sondeo que ofrece la ventana (mm).</summary>
     public ObservableCollection<double> RasterOptions { get; } = new() { 1, 2, 3, 4, 5 };
 
     /// <summary>Se cargó (o cambió) el programa: la vista en vivo debe reconstruir la trayectoria.</summary>
     public event Action? ProgramChanged;
+
+    /// <summary>
+    /// La máquina terminó de correr un programa completo (no cuenta si se detuvo o se pausó). Lleva la
+    /// ruta del .nc (null si no venía de un archivo) y si fue en modo simulación. Se dispara en el hilo
+    /// de la interfaz. Lo usa Producción para marcar el archivo del trabajo como hecho.
+    /// </summary>
+    public event Action<string?, bool>? JobFinished;
+    private MachineStatus _lastStatus;
 
     /// <summary>Paso del jog en mm; null = jog continuo.</summary>
     public double? JogStepMm { get; set; }
@@ -77,6 +90,8 @@ public partial class MainViewModel : ObservableObject
         isGrbl = Machine.Kind == MachineKind.Grbl;
         // sin pasar por el setter: no hay que volver a guardar el ajuste que se acaba de leer
         autoLevelRasterMm = Machine.Settings.AutoLevelRasterMm;
+        autoToolChange = Machine.Settings.AutoToolChange;
+        toolChangeZText = Machine.Settings.ToolChangeZMm.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
         if (!RasterOptions.Contains(autoLevelRasterMm))
         {
             int at = 0;
@@ -215,6 +230,34 @@ public partial class MainViewModel : ObservableObject
         UpdateProbeEstimate();
     }
 
+    partial void OnAutoToolChangeChanged(bool value)
+    {
+        Machine.Settings.AutoToolChange = value;
+        SaveSettings();
+    }
+
+    /// <summary>Se aplica al salir del campo: entre 1 y 80 mm (punto o coma decimal).</summary>
+    partial void OnToolChangeZTextChanged(string value)
+    {
+        string t = (value ?? "").Trim().Replace(',', '.');
+        if (!double.TryParse(t, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double mm)
+            || !double.IsFinite(mm) || mm < 1 || mm > 80)
+        {
+            LastWarning = $"Altura de cambio no válida: \"{value}\" (entre 1 y 80 mm).";
+            return;
+        }
+        if (Math.Abs(mm - Machine.Settings.ToolChangeZMm) < 1e-9) return;
+        Machine.Settings.ToolChangeZMm = mm;
+        SaveSettings();
+        AddConsole($"Altura de cambio de herramienta: {mm.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)} mm.");
+    }
+
+    private void SaveSettings()
+    {
+        try { Machine.Settings.Save(); }
+        catch (Exception ex) { AddConsole("⚠ No se pudo guardar el ajuste: " + ex.Message); }
+    }
+
     /// <summary>Cuántos puntos sondeará la calibración con la separación elegida y cuánto tardará.</summary>
     private void UpdateProbeEstimate()
     {
@@ -250,6 +293,13 @@ public partial class MainViewModel : ObservableObject
 
     public event Action? ConsoleScrollRequested;
 
+    /// <summary>Aviso de otra ventana (p. ej. Producción): queda en la consola y en la franja de aviso.</summary>
+    public void Notify(string msg)
+    {
+        AddConsole(msg);
+        LastWarning = msg;
+    }
+
     private void RefreshFromMachine()
     {
         IsConnected = Machine.IsConnected;
@@ -270,6 +320,13 @@ public partial class MainViewModel : ObservableObject
                 ? $"{lv.OffsetCount} puntos · {lv.MinOffsetMm:+0.000;-0.000} … {lv.MaxOffsetMm:+0.000;-0.000} mm"
                 : "sin calibrar";
         RefreshJobInfo();
+
+        var status = Machine.Status;
+        bool finished = status == MachineStatus.Terminado && _lastStatus != MachineStatus.Terminado
+                        && Machine.Job?.IsFinished == true;
+        _lastStatus = status;
+        if (finished)
+            JobFinished?.Invoke(Machine.Program?.FilePath, Machine.SimulationMode);
     }
 
     private void RefreshJobInfo()

@@ -200,8 +200,7 @@ public static class TwoSidedJob
         r.Files.Add(($"{name}_1_{Tag(firstFace)}_aislamiento.nc", GCodeEmitter.Isolation(r, p)));
         foreach (var (bit, pts) in r.DrillGroups)
         {
-            string bitText = bit.ToString("0.0#", Inv).Replace('.', '_');
-            r.Files.Add(($"{name}_2_barrenos_{bitText}mm.nc", GCodeEmitter.Drill(r, bit, pts, p)));
+            r.Files.Add(($"{name}_2_barrenos_{CamGenerator.BitFileText(bit)}mm.nc", GCodeEmitter.Drill(r, bit, pts, p)));
         }
         return r;
     }

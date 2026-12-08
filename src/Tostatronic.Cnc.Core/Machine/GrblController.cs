@@ -949,7 +949,7 @@ public sealed class GrblController : IMachineController
     /// Baja Z hasta <paramref name="maxDownMm"/> buscando el contacto y devuelve la Z de MÁQUINA
     /// del toque. G38.3 no deja a GRBL en alarma si no hay contacto: lo reporta y aquí se aborta.
     /// </summary>
-    private async Task<double> ProbeDownAsync(double maxDownMm, double feed, string donde, CancellationToken ct)
+    internal async Task<double> ProbeDownAsync(double maxDownMm, double feed, string donde, CancellationToken ct)
     {
         var link = _link ?? throw new InvalidOperationException("Sin conexión.");
         link.LastProbe = null;

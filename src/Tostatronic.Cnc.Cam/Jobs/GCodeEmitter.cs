@@ -57,32 +57,89 @@ internal static class GCodeEmitter
         }
     }
 
-    public static string Isolation(CamResult r, CamPreset p)
+    private static string IsolationNote(CamPreset p) =>
+        $"V-bit ancho efectivo {p.ToolMm.ToString("0.0##", Inv)} mm, prof {p.DepthMm.ToString("0.0##", Inv)} mm, " +
+        $"{p.Passes} pasadas cada {p.StepMm.ToString("0.0##", Inv)} mm, {p.FeedMmMin} mm/min";
+
+    private static double DrillDepth(CamPreset p) => -(p.BoardThicknessMm + 0.2);
+
+    private static void IsolationBody(StringBuilder g, CamResult r, CamPreset p)
     {
-        var g = new StringBuilder();
-        Header(g, r, "Aislamiento", new[]
-        {
-            $"V-bit ancho efectivo {p.ToolMm.ToString("0.0##", Inv)} mm, prof {p.DepthMm.ToString("0.0##", Inv)} mm, " +
-            $"{p.Passes} pasadas cada {p.StepMm.ToString("0.0##", Inv)} mm, {p.FeedMmMin} mm/min",
-        }, p);
         foreach (var ring in r.Isolation)
             CutRing(g, ring, -p.DepthMm, p.FeedMmMin, p);
-        Footer(g, p);
-        return g.ToString();
     }
 
-    public static string Drill(CamResult r, double bit, IReadOnlyList<PointD> pts, CamPreset p)
+    private static void DrillBody(StringBuilder g, IReadOnlyList<PointD> pts, CamPreset p)
     {
-        double zd = -(p.BoardThicknessMm + 0.2);
-        var g = new StringBuilder();
-        Header(g, r, $"Barrenos broca {bit.ToString("0.0#", Inv)} mm",
-               new[] { $"{pts.Count} barrenos a {zd.ToString("0.0##", Inv)} mm" }, p);
+        double zd = DrillDepth(p);
         foreach (var pt in pts)
         {
             g.AppendLine($"G0 X{N(pt.x)} Y{N(pt.y)}");
             g.AppendLine("G0 Z0.500");
             g.AppendLine($"G1 Z{N(zd)} F{p.DrillFeedMmMin}");
             g.AppendLine($"G0 Z{N(p.SafeZMm)}");
+        }
+    }
+
+    public static string Isolation(CamResult r, CamPreset p)
+    {
+        var g = new StringBuilder();
+        Header(g, r, "Aislamiento", new[] { IsolationNote(p) }, p);
+        IsolationBody(g, r, p);
+        Footer(g, p);
+        return g.ToString();
+    }
+
+    public static string Drill(CamResult r, double bit, IReadOnlyList<PointD> pts, CamPreset p)
+    {
+        double zd = DrillDepth(p);
+        var g = new StringBuilder();
+        Header(g, r, $"Barrenos broca {CamGenerator.BitText(bit)} mm",
+               new[] { $"{pts.Count} barrenos a {zd.ToString("0.0##", Inv)} mm" }, p);
+        DrillBody(g, pts, p);
+        Footer(g, p);
+        return g.ToString();
+    }
+
+    /// <summary>
+    /// Aislamiento y todos los grupos de barrenos (en el orden de <see cref="CamResult.DrillGroups"/>,
+    /// diámetro ascendente) en UN archivo. Antes de cada broca: husillo apagado, Z de traslado, el
+    /// comentario "( CAMBIO DE HERRAMIENTA: … )" que el controlador muestra en el aviso, "Tn M6"
+    /// y M0 (este controlador pausa una sola vez; el M0 es para que también pause el programa de Wegstr), de nuevo Z de traslado y el husillo con su G4.
+    /// </summary>
+    public static string Combined(CamResult r, CamPreset p)
+    {
+        var tools = new List<string> { $"1 V-bit {p.ToolMm.ToString("0.0##", Inv)} mm" };
+        int n = 2;
+        foreach (var bit in r.DrillGroups.Keys)
+            tools.Add($"{n++} broca {CamGenerator.BitText(bit)} mm");
+
+        var g = new StringBuilder();
+        var extra = new List<string> { "Herramientas: " + string.Join(", ", tools), IsolationNote(p) };
+        if (r.DrillGroups.Count > 0)
+        {
+            extra.Add($"{r.DrillCount} barrenos a {DrillDepth(p).ToString("0.0##", Inv)} mm");
+            extra.Add("En cada cambio de herramienta se para el husillo, Z sube y se espera");
+        }
+        Header(g, r, "Aislamiento y barrenos", extra, p);
+        IsolationBody(g, r, p);
+
+        int tool = 2;
+        foreach (var (bit, pts) in r.DrillGroups)
+        {
+            g.AppendLine("M5");
+            g.AppendLine($"G0 Z{N(p.TravelZMm)}");
+            g.AppendLine($"( {Core.GCode.ToolChangeText.Marker}: broca {CamGenerator.BitText(bit)} mm - " +
+                         $"{pts.Count} {(pts.Count == 1 ? "barreno" : "barrenos")} )");
+            g.AppendLine($"T{tool} M6");
+            // el M0 es para otros programas (el de Wegstr solo pausa en M0); este controlador no pausa
+            // dos veces: con el cambio automático lo salta, y en modo manual es el que da el aviso
+            g.AppendLine("M0");
+            g.AppendLine($"G0 Z{N(p.TravelZMm)}");
+            g.AppendLine($"M3 S{p.SpindleRpm}");
+            g.AppendLine("G4 P3");
+            DrillBody(g, pts, p);
+            tool++;
         }
         Footer(g, p);
         return g.ToString();

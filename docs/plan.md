@@ -37,7 +37,7 @@ Tostatronic.Cnc.sln
 │   ├── Gerber/        parser RS-274X; Excellon/   parser de barrenos; Zip/  carga del ZIP EasyEDA
 │   ├── Isolation/     unión de cobre (Clipper2), pasadas de aislamiento, chequeo de separación
 │   │                  mínima vs ancho efectivo, repaso por rectángulo
-│   └── Jobs/          barrenos (agrupado por broca o broca única), contorno, espejo cara
+│   └── Jobs/          barrenos (uno por diámetro real, o broca única), contorno, espejo cara
 │                      inferior, emisión de G-code (dialecto GRBL-compatible como tus .nc)
 ├── src/Tostatronic.Cnc.App           (WPF, español)
 └── tests/Tostatronic.Cnc.Tests
@@ -89,8 +89,9 @@ se aplica también en los G00 en XY, y la calibración queda en pausa reanudable
   (offsets redondos + simplificación 0.01 mm, como los buffers de shapely del script),
   ordenamiento por cercanía (mejora: cada anillo arranca en su vértice más cercano), **aviso
   cuando dos redes están más cerca que el ancho efectivo** (el aislamiento no las separaría).
-- Barrenos agrupados 0.8/1.0/1.2 como el script, o broca única configurable; contorno por
-  fuera con pasadas de 0.3 mm, sin pestañas.
+- Barrenos agrupados 0.8/1.0/1.2 como el script, o broca única configurable (**hasta la 1.1.0**; desde
+  la 1.2.0 cada diámetro del archivo de taladro sale con su propia broca y su propio archivo, ver
+  Fase H); contorno por fuera con pasadas de 0.3 mm, sin pestañas.
 - Origen X0 Y0 esquina inferior izquierda **vista desde el cobre** (cara inferior en espejo X),
   Z0 en el cobre. Vista previa 2D (cobre, pasadas al ancho real de la herramienta, barrenos,
   contorno, origen). G-code con el mismo formato/encabezados de `pcb_cnc.py`.
@@ -171,6 +172,18 @@ Plan original:
   (`tostatronic-cnc repaso archivo.nc --anillos 1,5 --zona x0,y0,x1,y1 --tramo N:x0,y0:x1,y1 --depth 0.12`).
 - Pendiente: aplicar el mapa de alturas vigente al repaso (hoy se recalibra o se corre sin mapa),
   atajos de teclado, historial de archivos, chequeos previos al envío.
+
+### Fase H — Brocas por diámetro real, archivo único con cambio de herramienta, módulo Producción y servidor remoto ✅ implementado 2026-12-07 (versión 1.2.0, en preparación)
+
+> **Estado:** hecho y probado con 282 pruebas automáticas y simuladores. **El cambio de herramienta con toque automático de Z no se ha probado en una máquina real.** La ventana de Producción existe y se recorrió en pantalla con datos de ejemplo, pero **no se ha ejercitado con un trabajo real de punta a punta en la máquina**. El modo de servidor remoto **no se ha probado contra un servidor real**. Detalle para publicar: [`handoff/1.2.0.md`](handoff/1.2.0.md).
+
+- **Brocas con su diámetro real.** `CamGenerator.BitFor` ya no agrupa a 0.8 / 1.0 / 1.2: la broca es el diámetro del archivo de taladro redondeado a milésimas, y cada una sale en su propio archivo (`_2_barrenos_0_889mm.nc`). «Broca única» sigue. Probado con una placa real de Altium de 8 diámetros. Cambian los nombres de archivo.
+- **Un solo G-code** (`CamPreset.SingleFile`, `--un-archivo`): `<placa>_completo.nc` con el aislamiento y una broca tras otra (de la más fina a la más gruesa), un `M6` por broca (cada uno seguido de un `M0`, para que también pause el programa original de Wegstr); el contorno aparte. Solo una cara.
+- **Toque automático de Z en el `M6`** (`MachineSettings.AutoToolChange`, `ToolChangeZMm` = 25, `ToolChangeProbeExtraMm` = 5, `ToolChangeRetractMm` = 2): apaga el husillo, sube Z y espera; con INICIO va a X0 Y0, baja con la sonda, fija Z0 y sigue; sin contacto vuelve a esperar. Wegstr (`JobRunner`) y GRBL (`GrblJob`). Guía: [`cambio-herramienta.md`](cambio-herramienta.md).
+- **Producción** (`src/Tostatronic.Cnc.Produccion` + `tostatronic-cnc cotizar`): analizador de manufacturabilidad con códigos de hallazgo, cotizador (costo = desgaste de brocas + máquina amortizada; mínimo = costo + 30 %; sugerido = el mayor entre la tarifa por medida y el mínimo, a múltiplos de $5), almacén de trabajos y gastos en JSON, finanzas con fondo de reposición de la máquina, y aviso por WhatsApp. Reglas de 17 trabajos reales del taller. Validado el 2026-12-07 contra las placas del taller: las 9 ya fresadas salen Fabricable (con o sin avisos) y los originales rediseñados salen NO fabricable. Guía: [`produccion.md`](produccion.md).
+- **Ventana «Producción…»** (`ProduccionWindow` y `ProduccionViewModel*` en la app; `ReporteCliente` en la biblioteca): pestañas Cola, Nuevo trabajo, Historial, Finanzas y Configuración, `--produccion [zip|carpeta]`, «Registrar de todos modos (no fabricable)», «Copiar reporte para el cliente», marcado automático de los programas terminados en la máquina real (en simulación no se marca), «▶ FABRICAR» que lleva el programa a la ventana principal (los trabajos de dos caras abren el asistente y se marcan manufacturados a mano) y la variable `TOSTATRONIC_CNC_PRODUCCION_DIR` para pruebas. Con capturas en el README.
+- **Servidor remoto** (modo de datos opcional, varias sucursales): `ClienteServidor`, `SincronizadorRemoto` y `Secretos` en la biblioteca; `ProduccionViewModel.Servidor`, `SecretosDpapi` y `ProduccionService` en la app. La carpeta local sigue siendo la copia de trabajo y se sincroniza con un servidor que cumpla el contrato HTTP de [`servidor-remoto.md`](servidor-remoto.md) (el proyecto no incluye servidor); folios dados por el servidor, conflictos «gana el primero en subir», desgaste que se suma, configuración compartida, original del ZIP subido y programas regenerados en la sucursal que fabrica; contraseña o llave cifradas con DPAPI. Probado con 22 pruebas contra un servidor falso en memoria y una prueba de humo de la app; **falta probarlo contra un servidor real, con `https://` y los flujos de la interfaz a mano**.
+- Pendiente: probar el cambio de herramienta en máquina real; probar un trabajo real de punta a punta con la ventana de Producción; probar el servidor remoto con un servidor real; contrastar los tiempos estimados con tiempos reales; avisos estructurados en el motor; inventario de brocas; fresado de barrenos grandes.
 
 ## 4. Pruebas automáticas
 

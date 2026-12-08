@@ -4,6 +4,7 @@
     <Project Path="src/Tostatronic.Cnc.Cam/Tostatronic.Cnc.Cam.csproj" />
     <Project Path="src/Tostatronic.Cnc.Cli/Tostatronic.Cnc.Cli.csproj" />
     <Project Path="src/Tostatronic.Cnc.Core/Tostatronic.Cnc.Core.csproj" />
+    <Project Path="src/Tostatronic.Cnc.Produccion/Tostatronic.Cnc.Produccion.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/Tostatronic.Cnc.Tests/Tostatronic.Cnc.Tests.csproj" />

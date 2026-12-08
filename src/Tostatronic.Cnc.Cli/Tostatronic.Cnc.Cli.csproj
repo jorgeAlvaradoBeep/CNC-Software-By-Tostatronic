@@ -12,6 +12,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Tostatronic.Cnc.Core\Tostatronic.Cnc.Core.csproj" />
     <ProjectReference Include="..\Tostatronic.Cnc.Cam\Tostatronic.Cnc.Cam.csproj" />
+    <ProjectReference Include="..\Tostatronic.Cnc.Produccion\Tostatronic.Cnc.Produccion.csproj" />
   </ItemGroup>
 
 </Project>

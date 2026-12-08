@@ -132,6 +132,9 @@
                             <TextBlock Grid.Row="6" Text="F contorno"/>
                             <TextBox Grid.Row="6" Grid.Column="1" Text="{Binding SelectedPreset.ContourFeedMmMin}"/>
                         </Grid>
+                        <CheckBox Content="Un solo archivo con cambios de herramienta" Margin="0,8,0,0" FontSize="12"
+                                  IsChecked="{Binding SelectedPreset.SingleFile}"
+                                  ToolTip="Aislamiento y todas las brocas en un solo .nc (de la broca más fina a la más gruesa). En cada cambio (M6) la máquina para el husillo, sube Z y espera; con el cambio automático activado en la ventana principal, al pulsar INICIO va a X0 Y0 y toca el cobre con la sonda para fijar Z0. El contorno queda en su propio archivo. Pulsa GENERAR para aplicarlo."/>
                         <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                             <Button Content="⚙ GENERAR" Style="{StaticResource AccentButton}" Height="34"
                                     Command="{Binding GenerateCommand}" IsEnabled="{Binding HasBoard}"/>

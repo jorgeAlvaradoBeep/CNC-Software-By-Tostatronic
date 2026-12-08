@@ -24,7 +24,7 @@ public sealed class CamPreset
     // barrenos
     public double BoardThicknessMm { get; set; } = 1.6;
     public int DrillFeedMmMin { get; set; } = 30;
-    /// <summary>true = un solo barreno/broca para todo; false = agrupar 0.8 / 1.0 / 1.2 como pcb_cnc.py.</summary>
+    /// <summary>true = un solo barreno/broca para todo; false = cada barreno con la broca de su diámetro real (el del archivo de taladro).</summary>
     public bool DrillSingleBit { get; set; }
     public double DrillSingleBitMm { get; set; } = 1.0;
 
@@ -36,6 +36,14 @@ public sealed class CamPreset
     // alturas
     public double SafeZMm { get; set; } = 2.0;
     public double TravelZMm { get; set; } = 15.0;
+
+    // archivos
+    /// <summary>
+    /// true = aislamiento y todos los barrenos en un solo .nc ("_completo"), con un M6 (cambio de
+    /// herramienta) antes de cada broca; el contorno sigue en su propio archivo. false = un archivo
+    /// por herramienta. Solo para una cara: el trabajo de dos caras siempre usa archivos separados.
+    /// </summary>
+    public bool SingleFile { get; set; }
 
     public CamPreset Clone() => (CamPreset)MemberwiseClone();
 

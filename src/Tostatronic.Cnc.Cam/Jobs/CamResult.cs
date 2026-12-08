@@ -57,6 +57,15 @@ public sealed class CamResult
 
     public int DrillCount => DrillGroups.Values.Sum(g => g.Count);
 
+    /// <summary>Terminación del archivo único (aislamiento + barrenos con cambios de herramienta).</summary>
+    public const string SingleFileSuffix = "_completo.nc";
+
+    /// <summary>Los archivos incluyen el archivo único con cambios de herramienta (<see cref="CamPreset.SingleFile"/>).</summary>
+    public bool SingleFile => Files.Any(f => f.FileName.EndsWith(SingleFileSuffix, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>Cambios de herramienta (M6) dentro del archivo único: uno por broca; 0 sin archivo único.</summary>
+    public int ToolChangeCount => SingleFile ? DrillGroups.Count : 0;
+
     /// <summary>Largo total de corte del aislamiento, en mm.</summary>
     public double IsolationLengthMm
     {

@@ -24,7 +24,7 @@ public static class CamReport
                       $"{p.Passes} pasadas cada {p.StepMm.ToString("0.0##", Inv)} mm, F{p.FeedMmMin}/{p.PlungeMmMin}, {p.SpindleRpm} rpm)");
         sb.AppendLine($"Aislamiento: {r.Isolation.Count} anillos, {r.IsolationLengthMm.ToString("0", Inv)} mm de corte " +
                       $"(~{Math.Ceiling(r.IsolationLengthMm / Math.Max(1, p.FeedMmMin))} min)");
-        sb.AppendLine($"Barrenos: {r.DrillCount}; " + string.Join(", ", r.DrillGroups.Select(g => $"broca {g.Key.ToString("0.0#", Inv)} mm: {g.Value.Count}")) +
+        sb.AppendLine($"Barrenos: {r.DrillCount}; " + string.Join(", ", r.DrillGroups.Select(g => $"broca {CamGenerator.BitText(g.Key)} mm: {g.Value.Count}")) +
                       $"; a {(-(p.BoardThicknessMm + 0.2)).ToString("0.0#", Inv)} mm");
         sb.AppendLine($"Contorno: {(r.Contour.Count > 0 ? $"{r.ContourDepths.Count} pasadas de {p.ContourStepMm.ToString("0.0#", Inv)} mm con fresa de {p.ContourToolMm.ToString("0.0#", Inv)}" : "no")}");
         sb.AppendLine();
@@ -34,7 +34,14 @@ public static class CamReport
         sb.AppendLine(r.Warnings.Count == 0 ? "Sin avisos." : "AVISOS (revisar antes de fresar):");
         foreach (var w in r.Warnings) sb.AppendLine("  ! " + w);
         sb.AppendLine();
-        sb.AppendLine("Archivos, en orden de uso (mismo origen X0 Y0; entre uno y otro solo se cambia la herramienta y se vuelve a tocar Z0):");
+        if (r.SingleFile)
+        {
+            sb.AppendLine($"Un solo archivo con {r.ToolChangeCount} cambios de herramienta (M6: la máquina para, sube Z y espera; " +
+                          "con el cambio automático toca el cobre en X0 Y0 para fijar Z0).");
+            sb.AppendLine("Archivos, en orden de uso (mismo origen X0 Y0):");
+        }
+        else
+            sb.AppendLine("Archivos, en orden de uso (mismo origen X0 Y0; entre uno y otro solo se cambia la herramienta y se vuelve a tocar Z0):");
         foreach (var (name, _) in r.Files) sb.AppendLine("  " + name);
         return sb.ToString();
     }

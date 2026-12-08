@@ -43,7 +43,11 @@ public sealed class MachineSettings
     /// <summary>RPM (palabra S) para el husillo cuando el G-code o el botón no la indican. 0 = usar el máximo de GRBL ($30).</summary>
     public double GrblSpindleRpm { get; set; } = 0;
 
-    /// <summary>Segundos de espera para que el husillo tome velocidad al reanudar tras un cambio de herramienta.</summary>
+    /// <summary>
+    /// Segundos de espera para que el husillo tome velocidad al reanudar tras un cambio de herramienta.
+    /// Pese al nombre, el cambio de herramienta automático (<see cref="AutoToolChange"/>) lo usa en las
+    /// dos máquinas: tanto para esperar a que el husillo pare antes de subir como para que arranque.
+    /// </summary>
     public double GrblSpindleSpinUpS { get; set; } = 2.0;
 
     // ---- comunes ----
@@ -78,6 +82,28 @@ public sealed class MachineSettings
     /// diferencias salieran con el signo al revés.
     /// </summary>
     public bool ProbeZReportInverted { get; set; } = false;
+
+    // ---- cambio de herramienta (M6) ----
+
+    /// <summary>
+    /// true: en un M6 el trabajo apaga el husillo, sube Z a <see cref="ToolChangeZMm"/> y espera; con
+    /// INICIO va a X0 Y0, baja con la sonda hasta tocar el cobre, fija ahí Z0 y continúa. false: el M6
+    /// solo pausa (como un M0) y el usuario fija Z0 a mano.
+    /// </summary>
+    public bool AutoToolChange { get; set; } = true;
+
+    /// <summary>Altura de Z (mm sobre el Z0 vigente) a la que se sube para cambiar la herramienta. Si ya está más arriba no baja.</summary>
+    public double ToolChangeZMm { get; set; } = 25.0;
+
+    /// <summary>
+    /// Cuánto puede bajar la herramienta nueva por debajo del Z0 anterior buscando el cobre (mm). La
+    /// bajada máxima es la altura actual + este margen: si la pinza no está conectada, la punta no
+    /// baja más que esto por debajo del Z0 de la herramienta anterior.
+    /// </summary>
+    public double ToolChangeProbeExtraMm { get; set; } = 5.0;
+
+    /// <summary>Altura (mm sobre el Z0 recién tocado) a la que se sube tras el toque, antes de seguir con el programa.</summary>
+    public double ToolChangeRetractMm { get; set; } = 2.0;
 
     /// <summary>Recorrido útil de la mesa en X y Y (mm). Decide si una placa cabe y si hay que girarla 90° al generar desde Gerber.</summary>
     public double TravelXMm { get; set; } = 100;

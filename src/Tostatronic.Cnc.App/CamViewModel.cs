@@ -141,6 +141,10 @@ public partial class CamViewModel : ObservableObject
         try { s.Save(); } catch (Exception) { /* sin permisos: se queda en memoria */ }
     }
 
+    /// <summary>Brocas del resultado con su diámetro real: " (0.9 mm × 10, 1.0 mm × 2)".</summary>
+    private static string DrillSummary(CamResult r) => r.DrillGroups.Count == 0 ? "" :
+        " (" + string.Join(", ", r.DrillGroups.Select(g => $"{CamGenerator.BitText(g.Key)} mm × {g.Value.Count}")) + ")";
+
     [RelayCommand]
     private void Generate()
     {
@@ -152,7 +156,7 @@ public partial class CamViewModel : ObservableObject
             double minutes = Result.IsolationLengthMm / Math.Max(1, SelectedPreset.FeedMmMin);
             ResultInfo = $"{Result.WidthMm:F1} × {Result.HeightMm:F1} mm sobre la CNC{(Result.Rotated ? " (girada 90°)" : "")} · " +
                          $"{rings} anillos de aislamiento, {Result.IsolationLengthMm / 1000:F2} m (~{minutes:F0} min) · " +
-                         $"{Result.DrillCount} barrenos en {Result.DrillGroups.Count} broca(s) · " +
+                         $"{Result.DrillCount} barrenos{DrillSummary(Result)} · " +
                          $"contorno {(Result.Contour.Count > 0 ? $"{Result.ContourDepths.Count} pasadas" : "—")} · {Result.Files.Count} archivos";
             WarningsText = string.Join("\n", Result.Warnings.Select(w => "⚠ " + w));
             InfoText = string.Join("\n", Result.Info.Select(i => "• " + i));
@@ -223,7 +227,11 @@ public partial class CamViewModel : ObservableObject
     private void OpenRepaso()
     {
         if (Result == null) return;
-        var (name, content) = Result.Files[0]; // el aislamiento siempre va primero
+        // el aislamiento siempre va primero; con el archivo único (que también trae los barrenos y
+        // sus M6) el repaso parte de un aislamiento solo, para no volver a barrenar
+        var (name, content) = Result.SingleFile && SelectedPreset != null
+            ? CamGenerator.IsolationFile(Result, SelectedPreset)
+            : Result.Files[0];
         string? saved = GeneratedFiles.FirstOrDefault(f => Path.GetFileName(f) == name);
         RepasoRequested?.Invoke(content, name, saved ?? (Directory.Exists(OutputFolder) ? Path.Combine(OutputFolder, name) : null));
     }
