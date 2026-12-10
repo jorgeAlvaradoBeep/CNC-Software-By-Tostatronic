@@ -20,4 +20,5 @@ Reglas:
 
 | Versión | Estado | Archivo |
 |---|---|---|
+| 1.3.0 | publicada (2026-12-10) | [`1.3.0.md`](1.3.0.md) |
 | 1.2.0 | publicada (2026-12-10) | [`1.2.0.md`](1.2.0.md) |

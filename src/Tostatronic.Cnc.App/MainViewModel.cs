@@ -413,10 +413,37 @@ public partial class MainViewModel : ObservableObject
         {
             Machine.LoadProgram(path);
             FileName = Path.GetFileName(path);
-            var p = Machine.Program!;
-            FileInfo = $"{p.RawLines.Count} líneas · X {p.MinX:F1}…{p.MaxX:F1} · Y {p.MinY:F1}…{p.MaxY:F1} · Z mín {p.MinZ:F2} mm";
-            UpdateProbeEstimate();
-            ProgramChanged?.Invoke();
+            ShowProgramInfo();
+        }
+        catch (Exception ex)
+        {
+            LastWarning = ex.Message;
+            AddConsole("⚠ " + ex.Message);
+        }
+    }
+
+    private void ShowProgramInfo()
+    {
+        var p = Machine.Program!;
+        FileInfo = $"{p.RawLines.Count} líneas · X {p.MinX:F1}…{p.MaxX:F1} · Y {p.MinY:F1}…{p.MaxY:F1} · Z mín {p.MinZ:F2} mm" +
+                   (p.QuarterTurns > 0 ? $" · girado {p.QuarterTurns * 90}°" : "");
+        UpdateProbeEstimate();
+        ProgramChanged?.Invoke();
+    }
+
+    /// <summary>Gira 90° más el programa cargado, para acomodar la placa como convenga en la mesa.</summary>
+    [RelayCommand]
+    private void RotateProgram()
+    {
+        if (Machine.Program == null)
+        {
+            LastWarning = "Carga un G-code antes de girarlo.";
+            return;
+        }
+        try
+        {
+            if (Machine.RotateProgram())
+                ShowProgramInfo();
         }
         catch (Exception ex)
         {

@@ -226,6 +226,8 @@
                     <TextBlock DockPanel.Dock="Top" Text="TRABAJO (G-CODE)" Style="{StaticResource PanelTitle}"/>
                     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal">
                         <Button Content="Cargar G-code…" Command="{Binding LoadCommand}"/>
+                        <Button Content="⟳ Girar 90°" Margin="8,0,0,0" Command="{Binding RotateProgramCommand}"
+                                ToolTip="Gira 90° todo el G-code cargado para acomodar la placa en la mesa (a la cuarta vez vuelve al original). La esquina inferior izquierda del trabajo se queda en su lugar. Si ya calibraste la altura, hay que volver a calibrar."/>
                         <Button Content="PCB desde Gerber…" Margin="8,0,0,0" Click="OpenCam_Click"/>
                         <Button Content="Repaso de pistas…" Margin="8,0,0,0" Click="OpenRepaso_Click" ToolTip="Volver a fresar solo los anillos o zonas que no salieron bien"/>
                         <Button x:Name="ProduccionButton" Content="Producción…" Margin="8,0,0,0" Click="OpenProduccion_Click"

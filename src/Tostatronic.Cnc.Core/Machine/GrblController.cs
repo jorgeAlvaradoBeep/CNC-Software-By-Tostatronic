@@ -753,6 +753,28 @@ public sealed class GrblController : IMachineController
         Changed?.Invoke();
     }
 
+    public bool RotateProgram()
+    {
+        if (Program == null) return false;
+        if (Job is { IsStarted: true, IsFinished: false } || Status == MachineStatus.Calibrando || HasPausedCalibration)
+        {
+            RaiseWarning("Detén el trabajo o la calibración antes de girar el programa.");
+            return false;
+        }
+        var program = Program.RotatedQuarterTurn();
+        Program = program;
+        Leveling = null;
+        ApplyLeveling = false;
+        _calibMap = null;
+        Job?.Discard();
+        Job = new GrblJob(this, program);
+        RaiseLog((program.QuarterTurns == 0 ? "Programa sin girar: " : $"Programa girado {program.QuarterTurns * 90}°: ") +
+                 $"X {program.MinX:F2}..{program.MaxX:F2} mm, Y {program.MinY:F2}..{program.MaxY:F2} mm. " +
+                 "Si habías calibrado la altura, vuelve a calibrar.");
+        Changed?.Invoke();
+        return true;
+    }
+
     public void CloseProgram()
     {
         if (Job is { IsRunning: true })
@@ -934,7 +956,7 @@ public sealed class GrblController : IMachineController
             ApplyLeveling = true;
             RaiseLog($"Calibración completa: {done} puntos; superficie entre {map.MinOffsetMm:+0.000;-0.000} y " +
                      $"{map.MaxOffsetMm:+0.000;-0.000} mm respecto a X0 Y0. Se aplicará al trabajo.");
-            if (!string.IsNullOrEmpty(program.FilePath))
+            if (!string.IsNullOrEmpty(program.FilePath) && program.QuarterTurns == 0)
             {
                 try
                 {

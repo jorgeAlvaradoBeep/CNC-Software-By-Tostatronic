@@ -23,12 +23,14 @@ La imagen de arriba muestra un trabajo en curso. Los números marcan cada zona:
 | 3 | **Posición de trabajo** | Coordenadas X Y Z en mm. Los botones `0` fijan el cero de cada eje; *Cero X Y Z* los tres; *IR A CERO* regresa al origen. |
 | 4 | **Ir a posición** | Escribe una coordenada (o una distancia, con *Relativo*) y la máquina va sola. |
 | 5 | **Control manual** | Jog con los botones o el teclado (flechas y Re Pág / Av Pág), continuo o por pasos de 0.01 a 10 mm, velocidad y husillo. |
-| 6 | **Archivo** | *Cargar G-code*, generar las trayectorias desde los Gerber o abrir el repaso de pistas. |
+| 6 | **Archivo** | *Cargar G-code*, *Girar 90°*, generar las trayectorias desde los Gerber o abrir el repaso de pistas. |
 | 7 | **Trabajo** | INICIO, PAUSA, PARADA y Reiniciar, con el avance, la línea actual y el tiempo. |
 | 8 | **Calibración de altura** | Sondea la placa y corrige la Z durante el corte. *Puntos cada* define la separación entre sondeos. |
 | 9 | **Vista en vivo** | La trayectoria del G-code: en verde lo ya cortado, en azul lo que falta, la cruz naranja es la herramienta y los puntos son los sondeos. |
 | 10 | **Consola** | Lo que va pasando y los avisos. Con GRBL incluye una línea para mandar comandos. |
 | 11 | **Paro de emergencia** | Detiene todo y apaga el husillo. |
+
+**Girar el G-code cargado** (desde la 1.3.0). Con un G-code cargado, **«⟳ Girar 90°»** (junto a «Cargar G-code…») lo gira para acomodar la placa en la mesa como convenga. Gira las coordenadas X/Y, los centros de arco (I/J) y los barrenos; la Z, los avances y los cambios de herramienta quedan igual. Es el mismo sentido que *Girada 90°* de PCB desde Gerber y la esquina inferior izquierda del trabajo se queda en su lugar (X0 Y0 sigue siendo la misma esquina). Cada clic gira 90° más y al cuarto vuelve al original; la línea de información del archivo dice «girado 90°/180°/270°» y la vista previa se redibuja. Al girar se descarta el mapa de alturas (hay que volver a calibrar) y el mapa de un programa girado no se guarda junto al archivo. No deja girar con un trabajo iniciado o en pausa, ni durante una calibración. Solo cambia el programa en memoria: el `.nc` en disco no se toca, y al recargar el archivo o cambiar de máquina vuelve sin girar. Wegstr y GRBL; ⚠️ probado con pruebas automáticas y en la ventana, todavía no fresando en una máquina real.
 
 ### 2. Calibración de altura
 
@@ -157,6 +159,7 @@ La máquina **no habla GRBL**: usa un protocolo binario propio a 9600 baudios do
 - **G-code**: carga de `.nc`/`.gcode` (G0/G1/G2/G3 con I/J, ciclos G73/G81–G83, G4, M0/M2/M3/M4/M5/M6/M30/M47, F máx 170 mm/min), barra de progreso, línea actual, tiempo transcurrido.
 - **Pausa / reanudar / parada**: si mueves la máquina durante la pausa, al reanudar regresa primero en XY y luego en Z; un timeout de comunicación deja el trabajo en pausa reanudable, no lo pierde.
 - **Cambio de herramienta guiado** (M6 + M0).
+- **Girar 90° el G-code cargado** (desde la 1.3.0): el botón «⟳ Girar 90°» de la ventana principal gira X/Y, centros de arco y barrenos del programa en memoria (Z, avances y cambios de herramienta no cambian) sin mover la esquina X0 Y0; cada clic suma 90° y al cuarto vuelve al original. Descarta el mapa de alturas (hay que recalibrar), no deja girar con el trabajo iniciado, en pausa o calibrando, y no toca el `.nc` en disco. Wegstr y GRBL; ⚠️ probado con pruebas automáticas y en la ventana, falta fresando en una máquina real.
 - **Un solo G-code con cambio de herramienta y toque automático de Z** (desde la 1.2.0): la opción «Un solo archivo con cambios de herramienta» genera `<placa>_completo.nc` con el aislamiento y todas las brocas; en cada `M6` la máquina apaga el husillo, sube Z y espera, y con INICIO va a X0 Y0, toca el cobre con la sonda y fija Z0 sola. Wegstr y GRBL. ⚠️ **Probado solo en simulador; falta probarlo en una máquina real.** Guía: [`docs/cambio-herramienta.md`](docs/cambio-herramienta.md).
 - **Producción** (desde la 1.2.0, mini ERP del taller): revisa si una placa se puede fabricar (con «cómo resolver» cada hallazgo), estima tiempo y costo, sugiere el precio, lleva la cola de trabajos (reordenable con Ctrl+↑/↓/Inicio/Fin), acepta trabajos con solo los programas de CNC (`.nc`, `.ngc`, `.gcode`, `.gc`, `.tap`, `.cnc`) sin Gerber, el aviso al cliente por WhatsApp, las finanzas y el desgaste de las brocas; con su propia ventana («Producción…») y también por línea de comandos con `tostatronic-cnc cotizar`. Guía: [`docs/produccion.md`](docs/produccion.md).
 - **Servidor remoto para varias sucursales** (desde la 1.2.0, opcional): Producción puede sincronizar la cola, los folios, los gastos y la configuración compartida con un servidor propio; por omisión todo es local y no hace ninguna petición de red. El proyecto **no incluye servidor**, solo documenta el contrato HTTP. ⚠️ Probado solo contra un servidor falso, no contra uno real. Guía: [`docs/servidor-remoto.md`](docs/servidor-remoto.md).
@@ -192,7 +195,7 @@ cd CNC-Software-By-Tostatronic
 dotnet run --project "src/Tostatronic.Cnc.App"
 ```
 
-Pruebas (296 en verde con la 1.2.0):
+Pruebas (299 en verde):
 
 ```powershell
 dotnet test

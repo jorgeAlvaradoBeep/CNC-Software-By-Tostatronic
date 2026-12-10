@@ -2,6 +2,12 @@
 
 Lo que cambia en cada versión de **Tostatronic PCB CNC**, de la más reciente a la más antigua. Para quien publica una versión, o retoma el proyecto, hay más detalle en [`docs/handoff/`](docs/handoff/README.md).
 
+## 1.3.0 (10 de diciembre de 2026)
+
+**Nuevo**
+
+- **Girar 90° el G-code cargado, desde la ventana principal.** El botón «⟳ Girar 90°» (junto a «Cargar G-code…») gira todo el programa cargado para acomodar la placa en la mesa como convenga: coordenadas X/Y, centros de los arcos y barrenos; la Z, los avances y los cambios de herramienta quedan igual. Gira en el mismo sentido que «Girada 90°» de PCB desde Gerber y la esquina inferior izquierda del trabajo se queda en su lugar, así que X0 Y0 sigue siendo la misma esquina. Cada clic gira 90° más y al cuarto vuelve al original; la línea de información del archivo dice «girado 90°/180°/270°» y la vista previa se redibuja. Al girar se descarta el mapa de alturas (hay que volver a calibrar). No deja girar con un trabajo iniciado o en pausa, ni durante una calibración. Solo cambia el programa en memoria: el `.nc` en disco no se toca. Wegstr y GRBL. Probado con pruebas automáticas (299 en verde) y en la ventana el 10 de diciembre de 2026; todavía no fresando en una máquina real.
+
 ## 1.2.0 (10 de diciembre de 2026)
 
 > **Estado:** el código está hecho y probado con 296 pruebas automáticas y simuladores. **No se han probado en una situación real:** el cambio de herramienta con toque automático de Z (nunca corrió en una máquina real), la ventana «Producción…» con un trabajo real de punta a punta en la máquina, y el modo de servidor remoto (solo contra un servidor falso). Más detalle en [`docs/handoff/1.2.0.md`](docs/handoff/1.2.0.md).

@@ -15,13 +15,77 @@ public sealed class GCodeProgram
     public double MaxY { get; private set; }
     public double MinZ { get; private set; }
 
+    /// <summary>Cuartos de vuelta (0 a 3) que lleva girado respecto al archivo original.</summary>
+    public int QuarterTurns { get; private set; }
+
+    /// <summary>El programa tal como venía en el archivo (él mismo si no está girado).</summary>
+    public GCodeProgram Original { get; private set; }
+
     private GCodeProgram(string name, string filePath, IReadOnlyList<string> rawLines, IReadOnlyList<GCodeLine> lines)
     {
         Name = name;
         FilePath = filePath;
         RawLines = rawLines;
         Lines = lines;
+        Original = this;
         ComputeBounds();
+    }
+
+    /// <summary>
+    /// El mismo trabajo girado 90° más (como «Girada 90°» de PCB desde Gerber): la esquina inferior
+    /// izquierda del recorrido se queda donde estaba. A la cuarta vez vuelve al original. Las líneas
+    /// con X o Y se reescriben con las dos coordenadas; las demás quedan igual.
+    /// </summary>
+    public GCodeProgram RotatedQuarterTurn()
+    {
+        int turns = (QuarterTurns + 1) % 4;
+        var p = Original;
+        for (int i = 0; i < turns; i++)
+            p = p.RotateOnce();
+        if (turns > 0)
+        {
+            p.Original = Original;
+            p.QuarterTurns = turns;
+        }
+        return p;
+    }
+
+    private GCodeProgram RotateOnce()
+    {
+        var inv = System.Globalization.CultureInfo.InvariantCulture;
+        string F(double v)
+        {
+            string t = Math.Round(v, 4).ToString("0.####", inv);
+            return t == "-0" ? "0" : t;
+        }
+
+        var raw = RawLines.ToArray();
+        double x = 0, y = 0;
+        foreach (var l in Lines)
+        {
+            if (!l.IsMotion && !l.IsDrillCycle) continue;
+            if (l.X == null && l.Y == null && !l.IsArc) continue;
+            x = l.X ?? x;
+            y = l.Y ?? y;
+            var sb = new System.Text.StringBuilder();
+            if (l.N > 0) sb.Append('N').Append(l.N.ToString(inv)).Append(' ');
+            sb.Append(l.Command);
+            // (x, y) -> (y, -x), corrido para conservar la esquina inferior izquierda
+            sb.Append(" X").Append(F(y - MinY + MinX));
+            sb.Append(" Y").Append(F(MaxX - x + MinY));
+            if (l.Z is double z) sb.Append(" Z").Append(F(z));
+            if (l.IsArc)
+            {
+                sb.Append(" I").Append(F(l.J!.Value));
+                sb.Append(" J").Append(F(-l.I!.Value));
+            }
+            if (l.IsDrillCycle && l.R is double r) sb.Append(" R").Append(F(r));
+            if (l.P is double pp) sb.Append(" P").Append(F(pp));
+            if (l.F is double f) sb.Append(" F").Append(F(f));
+            if (l.S is double sp) sb.Append(" S").Append(F(sp));
+            raw[l.SourceIndex] = sb.ToString();
+        }
+        return FromLines(raw, Name, FilePath);
     }
 
     public static GCodeProgram Load(string path)

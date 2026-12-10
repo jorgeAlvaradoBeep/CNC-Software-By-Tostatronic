@@ -81,6 +81,9 @@ public interface IMachineController : IDisposable
 
     void LoadProgram(string path);
     void CloseProgram();
+    /// <summary>Gira 90° más el programa cargado (a la cuarta vuelve al original). El trabajo empieza
+    /// de nuevo y el mapa de alturas se descarta, porque ya no corresponde. Devuelve false si no se pudo.</summary>
+    bool RotateProgram();
     void StartOrResumeJob();
     void PauseJob();
     void StopJob();
