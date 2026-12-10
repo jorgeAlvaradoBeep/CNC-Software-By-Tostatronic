@@ -98,6 +98,25 @@ public sealed class MachineController : IMachineController
     /// <summary>Aplicar el mapa de alturas a los trabajos (se toma al iniciar cada trabajo).</summary>
     public bool ApplyLeveling { get; set; }
 
+    private double _extraDepthMm;
+
+    /// <summary>Profundidad extra de corte (mm, 0–<see cref="ExtraDepth.MaxMm"/>); ver <see cref="IMachineController.ExtraDepthMm"/>.</summary>
+    public double ExtraDepthMm
+    {
+        get => Volatile.Read(ref _extraDepthMm);
+        set
+        {
+            double v = ExtraDepth.Clamp(value);
+            if (v == Volatile.Read(ref _extraDepthMm)) return;
+            Volatile.Write(ref _extraDepthMm, v);
+            Changed?.Invoke();
+        }
+    }
+
+    /// <summary>La profundidad extra en pasos de Z (0.01 mm = 3 pasos de 0.004).</summary>
+    public long ExtraDepthSteps =>
+        (long)Math.Round(ExtraDepthMm / Settings.MmPerStep(Axis.Z), MidpointRounding.AwayFromZero);
+
     /// <summary>(puntos sondeados, total, desnivel del último punto en mm).</summary>
     public event Action<int, int, double>? LevelingProgress;
 

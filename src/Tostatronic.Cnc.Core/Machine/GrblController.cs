@@ -87,6 +87,21 @@ public sealed class GrblController : IMachineController
     public int CalibrationDone => _calibDone;
     public bool ApplyLeveling { get; set; }
 
+    private double _extraDepthMm;
+
+    /// <summary>Profundidad extra de corte (mm, 0–<see cref="ExtraDepth.MaxMm"/>); ver <see cref="IMachineController.ExtraDepthMm"/>.</summary>
+    public double ExtraDepthMm
+    {
+        get => Volatile.Read(ref _extraDepthMm);
+        set
+        {
+            double v = ExtraDepth.Clamp(value);
+            if (v == Volatile.Read(ref _extraDepthMm)) return;
+            Volatile.Write(ref _extraDepthMm, v);
+            Changed?.Invoke();
+        }
+    }
+
     public bool SupportsConsoleCommands => true;
 
     public event Action<int, int, double>? LevelingProgress;

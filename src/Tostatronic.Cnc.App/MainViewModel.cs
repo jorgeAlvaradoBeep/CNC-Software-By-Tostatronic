@@ -65,6 +65,11 @@ public partial class MainViewModel : ObservableObject
     /// <summary>Altura de cambio de herramienta en mm (<see cref="MachineSettings.ToolChangeZMm"/>), como texto editable.</summary>
     [ObservableProperty] private string toolChangeZText = "";
 
+    /// <summary>Profundidad extra de corte vigente (<see cref="IMachineController.ExtraDepthMm"/>), como texto.</summary>
+    [ObservableProperty] private string extraDepthText = "0.00 mm";
+    /// <summary>Hay profundidad extra puesta (para resaltarla y habilitar «Quitar»).</summary>
+    [ObservableProperty] private bool hasExtraDepth;
+
     /// <summary>Separaciones entre puntos de sondeo que ofrece la ventana (mm).</summary>
     public ObservableCollection<double> RasterOptions { get; } = new() { 1, 2, 3, 4, 5 };
 
@@ -315,6 +320,9 @@ public partial class MainViewModel : ObservableObject
         CanChangeRaster = !IsCalibrating && !Machine.HasPausedCalibration;
         AutoLevelText = Machine.HasPausedCalibration ? "📐 CONTINUAR CALIBRACIÓN" : "📐 CALIBRAR ALTURA";
         ApplyLeveling = Machine.ApplyLeveling;
+        ExtraDepthText = Machine.ExtraDepthMm > 0 ? $"▼ {Machine.ExtraDepthMm:0.00} mm"
+            : Machine.ExtraDepthMm < 0 ? $"▲ {-Machine.ExtraDepthMm:0.00} mm" : "0.00 mm";
+        HasExtraDepth = Machine.ExtraDepthMm != 0;
         if (!IsCalibrating)
             LevelingText = Machine.Leveling is { HasOffsets: true } lv
                 ? $"{lv.OffsetCount} puntos · {lv.MinOffsetMm:+0.000;-0.000} … {lv.MaxOffsetMm:+0.000;-0.000} mm"
@@ -430,6 +438,50 @@ public partial class MainViewModel : ObservableObject
     [RelayCommand] private void ZeroAll() => Machine.ZeroAll();
     [RelayCommand] private void EStop() => Machine.EmergencyStop();
     [RelayCommand] private void ClearWarning() => LastWarning = "";
+
+    // ---- profundidad extra (si después de calibrar no marca bien) ----
+
+    [RelayCommand] private void DeeperCut() => ChangeExtraDepth(+ExtraDepth.StepMm);
+    [RelayCommand] private void ShallowerCut() => ChangeExtraDepth(-ExtraDepth.StepMm);
+    [RelayCommand] private void ResetExtraDepth() => ChangeExtraDepth(-Machine.ExtraDepthMm);
+
+    /// <summary>
+    /// Baja (o sube) el corte de 0.01 en 0.01 mm, también con el trabajo corriendo. No se bloquea
+    /// al pasar de <see cref="ExtraDepth.WarnAboveMm"/>: solo se avisa. El tope es <see cref="ExtraDepth.MaxMm"/>.
+    /// </summary>
+    private void ChangeExtraDepth(double deltaMm)
+    {
+        double before = Machine.ExtraDepthMm;
+        double wanted = Math.Round(before + deltaMm, 3);
+        if (wanted > ExtraDepth.MaxMm + 1e-9)
+        {
+            LastWarning = $"La profundidad extra ya está en el tope de {ExtraDepth.MaxMm:0.00} mm. Si aún no marca, " +
+                          "no es cosa de profundidad: revisa Z0, la broca y repite la calibración de altura.";
+            return;
+        }
+        if (wanted < ExtraDepth.MinMm - 1e-9)
+        {
+            LastWarning = $"El corte ya está subido al tope de {-ExtraDepth.MinMm:0.00} mm. Si aún corta de más, " +
+                          "no es cosa de un ajuste fino: revisa Z0 y repite la calibración de altura.";
+            return;
+        }
+        Machine.ExtraDepthMm = wanted;
+        double now = Machine.ExtraDepthMm;
+        if (now == before) return;
+
+        bool running = Machine.Job is { IsStarted: true, IsFinished: false };
+        AddConsole(now != 0
+            ? $"Ajuste de profundidad: {ExtraDepth.Describe(now)}" + (running ? " (se aplica desde los siguientes movimientos)." : " (se aplicará al trabajo).")
+            : "Ajuste de profundidad quitado.");
+        // al regresar por debajo del límite, el aviso de profundidad ya no aplica
+        if (now <= ExtraDepth.WarnAboveMm + 1e-9 && LastWarning.StartsWith("Profundidad extra de ", StringComparison.Ordinal))
+            LastWarning = "";
+        if (now > before && now > ExtraDepth.WarnAboveMm + 1e-9)
+            LastWarning = $"Profundidad extra de {now:0.00} mm: ya pasa de {ExtraDepth.WarnAboveMm:0.00} mm. El V-bit corta más ancho " +
+                          "entre más baja (las pistas quedan más delgadas) y la punta sufre más. Puedes seguir bajando, " +
+                          "pero si hace falta tanto conviene revisar Z0 o repetir la calibración de altura.";
+        RefreshFromMachine();
+    }
 
     // ---- ir a posición ----
 

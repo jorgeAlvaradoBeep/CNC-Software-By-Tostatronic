@@ -48,6 +48,14 @@ public interface IMachineController : IDisposable
     int CalibrationDone { get; }
     bool ApplyLeveling { get; set; }
 
+    /// <summary>
+    /// Profundidad extra de corte en mm (0 = ninguna; positivo = más abajo; negativo = más arriba),
+    /// entre <see cref="ExtraDepth.MinMm"/> y <see cref="ExtraDepth.MaxMm"/>. Mueve toda la Z del
+    /// trabajo esa cantidad, como si Z0 estuviera más abajo (o más arriba). Se puede cambiar con el trabajo corriendo o en pausa: se aplica en los comandos
+    /// siguientes. No se guarda en disco: cada sesión empieza en 0.
+    /// </summary>
+    double ExtraDepthMm { get; set; }
+
     /// <summary>(puntos sondeados, total, desnivel del último punto en mm).</summary>
     event Action<int, int, double>? LevelingProgress;
     event Action? Changed;
@@ -86,6 +94,26 @@ public interface IMachineController : IDisposable
     /// <summary>Quita el bloqueo de alarma (GRBL: $X). Sin efecto en Wegstr.</summary>
     Task UnlockAsync();
     Task SendConsoleCommandAsync(string command);
+}
+
+/// <summary>Límites del ajuste de profundidad extra de la ventana principal.</summary>
+public static class ExtraDepth
+{
+    /// <summary>Cuánto cambia con cada pulsación (mm).</summary>
+    public const double StepMm = 0.01;
+    /// <summary>Por encima de esto se avisa: el V-bit corta más ancho y las pistas adelgazan.</summary>
+    public const double WarnAboveMm = 0.05;
+    /// <summary>Tope duro (mm): más que esto ya no es un ajuste fino; hay que revisar Z0 o recalibrar.</summary>
+    public const double MaxMm = 0.30;
+    /// <summary>Tope hacia arriba (mm, negativo = el corte queda más arriba que lo calibrado).</summary>
+    public const double MinMm = -MaxMm;
+
+    public static double Clamp(double mm) =>
+        double.IsFinite(mm) ? Math.Round(Math.Clamp(mm, MinMm, MaxMm), 3) + 0.0 : 0;
+
+    /// <summary>«0.02 mm más abajo», «0.02 mm más arriba» o «sin ajuste».</summary>
+    public static string Describe(double mm) =>
+        mm > 0 ? $"{mm:0.00} mm más abajo" : mm < 0 ? $"{-mm:0.00} mm más arriba" : "sin ajuste";
 }
 
 public static class MachineFactory

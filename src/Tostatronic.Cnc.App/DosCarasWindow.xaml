@@ -99,6 +99,30 @@
                                     <sys:String>Superior</sys:String>
                                 </ComboBox>
                             </DockPanel>
+                            <DockPanel Margin="0,10,0,0">
+                                <TextBlock Text="Orientación de la placa:" VerticalAlignment="Center" Margin="0,0,8,0"
+                                           Foreground="{StaticResource MutedBrush}" FontSize="12"/>
+                                <ComboBox SelectedIndex="{Binding OrientationIndex}"
+                                          ToolTip="Automática gira la placa solo si sin girar no cabe en el recorrido. Elige «Girada 90°» o «Sin girar» para decidirlo tú; sujeta la baquelita en la máquina como se ve en el dibujo.">
+                                    <ComboBox.ItemTemplate><DataTemplate><TextBlock Text="{Binding}" Foreground="Black"/></DataTemplate></ComboBox.ItemTemplate>
+                                    <sys:String>Automática</sys:String>
+                                    <sys:String>Sin girar</sys:String>
+                                    <sys:String>Girada 90°</sys:String>
+                                </ComboBox>
+                            </DockPanel>
+                            <TextBlock Text="{Binding SizeText}" FontSize="12" TextWrapping="Wrap" Margin="0,4,0,0">
+                                <TextBlock.Style>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding DoesNotFit}" Value="True">
+                                                <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                                <Setter Property="FontWeight" Value="Bold"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </TextBlock.Style>
+                            </TextBlock>
                             <TextBlock Text="Carpeta para los archivos .nc:" Margin="0,10,0,4"
                                        Foreground="{StaticResource MutedBrush}" FontSize="12"/>
                             <DockPanel>

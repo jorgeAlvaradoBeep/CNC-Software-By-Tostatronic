@@ -245,8 +245,12 @@
                     <!-- acciones -->
                     <DockPanel Grid.Row="1" Margin="0,0,0,8">
                         <StackPanel Orientation="Horizontal" IsEnabled="{Binding HaySeleccion}">
-                            <Button Content="▲ Subir" Command="{Binding SubirCommand}" ToolTip="Adelantar un lugar en la cola"/>
-                            <Button Content="▼ Bajar" Margin="6,0,0,0" Command="{Binding BajarCommand}" ToolTip="Atrasar un lugar en la cola"/>
+                            <Button Content="⤒" Width="30" Padding="0" Command="{Binding SubirAlInicioCommand}"
+                                    ToolTip="Ponerlo como el siguiente a fabricar (Ctrl+Inicio)"/>
+                            <Button Content="▲ Subir" Margin="6,0,0,0" Command="{Binding SubirCommand}" ToolTip="Adelantar un lugar en la cola (Ctrl+↑)"/>
+                            <Button Content="▼ Bajar" Margin="6,0,0,0" Command="{Binding BajarCommand}" ToolTip="Atrasar un lugar en la cola (Ctrl+↓)"/>
+                            <Button Content="⤓" Margin="6,0,0,0" Width="30" Padding="0" Command="{Binding BajarAlFinalCommand}"
+                                    ToolTip="Mandarlo al final de la cola (Ctrl+Fin)"/>
                             <Button Content="▶ FABRICAR" Margin="16,0,0,0" Style="{StaticResource BigButton}" Command="{Binding FabricarCommand}"
                                     ToolTip="Carga en la ventana principal el siguiente programa pendiente (dos caras: abre el asistente). La máquina arranca solo con «INICIO»."/>
                             <Button Content="Marcar manufacturado" Margin="16,0,0,0" Command="{Binding MarcarManufacturadoCommand}"/>
@@ -268,7 +272,9 @@
                             <ColumnDefinition Width="360" MinWidth="300"/>
                         </Grid.ColumnDefinitions>
 
-                        <DataGrid ItemsSource="{Binding Cola}" SelectedItem="{Binding Seleccionado}">
+                        <!-- sin ordenar por columna: lo que se ve es el orden real de la cola. Ctrl+↑/↓/Inicio/Fin mueven el trabajo -->
+                        <DataGrid x:Name="ColaGrid" ItemsSource="{Binding Cola}" SelectedItem="{Binding Seleccionado}"
+                                  CanUserSortColumns="False" PreviewKeyDown="ColaGrid_PreviewKeyDown">
                             <DataGrid.RowStyle>
                                 <Style TargetType="DataGridRow">
                                     <Style.Triggers>
@@ -435,7 +441,7 @@
                         <StackPanel>
                             <Border Style="{StaticResource PanelStyle}">
                                 <StackPanel>
-                                    <TextBlock Text="PLACA DEL CLIENTE (ZIP de fabricación o carpeta con los Gerber; también puedes arrastrarla aquí)" Style="{StaticResource PanelTitle}" TextWrapping="Wrap"/>
+                                    <TextBlock Text="PLACA DEL CLIENTE (ZIP de fabricación o carpeta con los Gerber, o una carpeta con solo los programas .nc ya hechos; también puedes arrastrarla aquí)" Style="{StaticResource PanelTitle}" TextWrapping="Wrap"/>
                                     <DockPanel>
                                         <Button DockPanel.Dock="Right" Content="Elegir carpeta…" Margin="6,0,0,0" Command="{Binding ElegirCarpetaCommand}"/>
                                         <Button DockPanel.Dock="Right" Content="Elegir ZIP…" Margin="6,0,0,0" Command="{Binding ElegirZipCommand}"/>

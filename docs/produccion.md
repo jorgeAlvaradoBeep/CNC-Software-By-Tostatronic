@@ -20,7 +20,8 @@ Los botones de arriba:
 
 | Botón | Qué hace |
 |---|---|
-| **«▲ Subir»** / **«▼ Bajar»** | Adelanta o atrasa el trabajo un lugar en la cola. |
+| **«▲ Subir»** / **«▼ Bajar»** | Adelanta o atrasa el trabajo un lugar en la cola. Con el teclado: **Ctrl+↑** y **Ctrl+↓** sobre el trabajo seleccionado. |
+| **«⤒»** / **«⤓»** | Lo pone como el siguiente a fabricar o lo manda al final de la cola. Con el teclado: **Ctrl+Inicio** y **Ctrl+Fin**. |
 | **«▶ FABRICAR»** | Carga en la ventana principal **el siguiente programa pendiente** del trabajo, lo pasa a EnProceso, **minimiza la ventana de Producción y trae al frente la principal** (para volver, pulsa «Producción…»). La máquina **no arranca sola**: pones la herramienta, fijas los ceros y pulsas **INICIO** tú. |
 | **«Marcar manufacturado»** | Lo marca a mano (pide confirmación; avisa si aún hay programas sin marcar). |
 | **«Abrir carpeta»** | Abre la carpeta del trabajo. |
@@ -49,6 +50,17 @@ Los botones de arriba:
 5. **«✔ REGISTRAR Y AGENDAR»** crea el trabajo, su carpeta y lo forma al final de la cola.
 
 Una placa **NO fabricable** no se puede registrar a menos que marques la casilla **«Registrar de todos modos (no fabricable)»**; entonces se registra y el trabajo queda anotado con que se registró a pesar de los errores.
+
+**Carpeta con solo los programas de CNC.** Si ya tienes los `.nc` hechos y no los Gerber, elige (o arrastra) la carpeta que los trae; también sirve un ZIP, y las extensiones `.ngc`, `.gcode`, `.gc`, `.tap` y `.cnc`. Solo se toman los archivos del primer nivel de la carpeta. Qué cambia respecto a una placa con Gerber:
+
+- **Los programas se registran tal cual**, sin generar nada, en este orden de uso: aislamiento (o «completo»), barrenos, los demás y al final el contorno (por el nombre del archivo; dentro de cada grupo, alfabético). El contorno queda como opcional, igual que siempre.
+- **La placa no se puede validar** (separaciones, pistas delgadas, brocas): el veredicto siempre sale «Fabricable con avisos» con el aviso `SOLO_PROGRAMAS`.
+- **La medida es la del recorrido de los cortes contando desde el cero de trabajo**, así que es aproximada (sin contorno, llega solo hasta el último corte de aislamiento). Revísala, porque de ella sale la tarifa.
+- **Barrenos y tiempo salen del recorrido**, con las mismas fórmulas que una placa normal. El diámetro de cada broca se toma del comentario del programa («broca 0.8 mm») o del nombre del archivo; si no lo dice, sale «diámetro desconocido».
+- **Siempre se cotiza a una cara** (el asistente de dos caras necesita los Gerber); si es de dos caras, ajusta el precio a mano.
+- **Errores posibles:** `NO_CABE` (el recorrido no cabe en la máquina; un programa ya hecho no se puede girar aquí), `PROGRAMA_INVALIDO` (un archivo no se pudo leer) y `SIN_CORTES` (ningún programa baja de Z0).
+
+Si la carpeta trae además el cobre en Gerber, se analiza como una placa normal y los `.nc` que haya se ignoran.
 
 ### Historial
 

@@ -217,17 +217,31 @@ public partial class ProduccionViewModel : ObservableObject
     }
 
     [RelayCommand]
-    private void Subir()
-    {
-        if (Seleccionado is not { } f) return;
-        if (Hacer(() => _svc.Almacen.Subir(f.Id), "mover el trabajo")) Cambio();
-    }
+    private void Subir() => MoverEnCola(id => _svc.Almacen.Subir(id));
 
     [RelayCommand]
-    private void Bajar()
+    private void Bajar() => MoverEnCola(id => _svc.Almacen.Bajar(id));
+
+    /// <summary>Lo pone como el siguiente a fabricar.</summary>
+    [RelayCommand]
+    private void SubirAlInicio() => MoverEnCola(id => _svc.Almacen.MoverA(id, 0));
+
+    /// <summary>Lo manda al último lugar de la cola.</summary>
+    [RelayCommand]
+    private void BajarAlFinal() => MoverEnCola(id => _svc.Almacen.MoverA(id, int.MaxValue));
+
+    /// <summary>Mueve el trabajo seleccionado en la cola; la selección lo sigue y abajo se dice en qué lugar quedó.</summary>
+    private void MoverEnCola(Action<Guid> mover)
     {
         if (Seleccionado is not { } f) return;
-        if (Hacer(() => _svc.Almacen.Bajar(f.Id), "mover el trabajo")) Cambio();
+        Guid id = f.Id;
+        string folio = f.Folio;
+        if (!Hacer(() => mover(id), "mover el trabajo")) return;
+        Cambio();
+        int lugar = -1;
+        for (int i = 0; i < Cola.Count; i++)
+            if (Cola[i].Id == id) { lugar = i + 1; break; }
+        if (lugar > 0) EstadoTexto = $"{folio}: lugar {lugar} de {Cola.Count} en la cola.";
     }
 
     [RelayCommand]

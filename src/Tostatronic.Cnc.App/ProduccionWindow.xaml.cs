@@ -1,7 +1,9 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using Tostatronic.Cnc.Produccion;
 
 namespace Tostatronic.Cnc.App;
@@ -79,6 +81,42 @@ public partial class ProduccionWindow : Window, IProduccionDialogos
         _svc.Mensaje -= OnMensaje;
         _svc.EstadoSincronizacion -= OnEstadoSync;
     }
+
+    // ---- acomodar la cola con el teclado ----
+
+    /// <summary>Ctrl+↑/↓ mueven el trabajo seleccionado un lugar; Ctrl+Inicio/Fin, al principio o al final.</summary>
+    private void ColaGrid_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (Keyboard.Modifiers != ModifierKeys.Control) return;
+        ICommand? comando = e.Key switch
+        {
+            Key.Up => _vm.SubirCommand,
+            Key.Down => _vm.BajarCommand,
+            Key.Home => _vm.SubirAlInicioCommand,
+            Key.End => _vm.BajarAlFinalCommand,
+            _ => null,
+        };
+        if (comando == null) return;
+        e.Handled = true;
+        if (comando.CanExecute(null)) comando.Execute(null);
+        EnfocarSeleccionadoDeLaCola();
+    }
+
+    /// <summary>
+    /// Al mover se reconstruye la lista y la fila que tenía el foco desaparece: se le regresa a la fila
+    /// del trabajo movido para poder seguir pulsando la tecla.
+    /// </summary>
+    private void EnfocarSeleccionadoDeLaCola() =>
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (ColaGrid.SelectedItem is not { } item) return;
+            ColaGrid.ScrollIntoView(item);
+            ColaGrid.UpdateLayout();
+            if (ColaGrid.ItemContainerGenerator.ContainerFromItem(item) is DataGridRow fila)
+                fila.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+            else
+                ColaGrid.Focus();
+        }));
 
     // ---- arrastrar un ZIP o carpeta sobre la ventana ----
 

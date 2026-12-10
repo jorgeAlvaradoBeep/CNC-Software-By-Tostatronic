@@ -39,6 +39,11 @@ public sealed class JobRunner : IJobInfo
     private readonly List<int> _bufferExtras = new(3);
     private long _ackedExtraZ;
 
+    // profundidad extra (ajuste del usuario, puede cambiar a medio trabajo): pasos ya decididos
+    // y la parte de cada extra del buffer que es de este ajuste (va incluida en _bufferExtras)
+    private long _trimApplied;
+    private readonly List<int> _bufferTrim = new(3);
+
     private volatile bool _pauseRequested;
     private volatile bool _stopRequested;
     private volatile bool _discarded;
@@ -112,6 +117,8 @@ public sealed class JobRunner : IJobInfo
         {
             if (_lev != null)
                 _m.RaiseLog($"Calibración de altura aplicada al trabajo ({_lev.PointCount} puntos).");
+            if (_m.ExtraDepthMm != 0)
+                _m.RaiseLog($"Ajuste de profundidad aplicado al trabajo: {ExtraDepth.Describe(_m.ExtraDepthMm)}.");
             if (_m.Settings.AutoSpindle)
             {
                 _m.SetSpindleFlag(true);
@@ -328,10 +335,12 @@ public sealed class JobRunner : IJobInfo
                     if (_lev != null)
                     {
                         extra = _lev.Extra(_gen.X, _gen.Y, cmd.Dz, rampStep: !plunge);
-                        if (extra != 0)
-                            send = cmd with { Dz = cmd.Dz + extra };
                     }
-                    await AddCommandAsync(send, extra, estop).ConfigureAwait(false);
+                    int trim = TrimStep(cmd.Dz + extra);
+                    extra += trim;
+                    if (extra != 0)
+                        send = cmd with { Dz = cmd.Dz + extra };
+                    await AddCommandAsync(send, extra, trim, estop).ConfigureAwait(false);
                 }
                 return;
             }
@@ -353,6 +362,20 @@ public sealed class JobRunner : IJobInfo
         }
     }
 
+    /// <summary>
+    /// Pasos de Z que le tocan a este comando para alcanzar la profundidad extra pedida
+    /// (<see cref="MachineController.ExtraDepthMm"/>): lo que falta, sin pasar de |Dz| ≤ 14 por
+    /// comando; el resto sale en los comandos siguientes. Negativo = más abajo.
+    /// </summary>
+    private int TrimStep(int dz)
+    {
+        long want = -_m.ExtraDepthSteps - _trimApplied;
+        if (want == 0) return 0;
+        int give = (int)Math.Clamp(want, Math.Min(0L, -14L - dz), Math.Max(0L, 14L - dz));
+        _trimApplied += give;
+        return give;
+    }
+
     /// <summary>Posición nominal (del programa) que corresponde a una posición de máquina.</summary>
     private StepPosition NominalFromMachine(StepPosition machine) =>
         machine with { Z = machine.Z - _ackedExtraZ };
@@ -360,20 +383,21 @@ public sealed class JobRunner : IJobInfo
     /// <summary>Descarta los comandos no confirmados y regresa sus extras de Z a pendientes.</summary>
     private void DropBuffer()
     {
-        if (_lev != null)
-        {
-            long sum = 0;
-            foreach (int e in _bufferExtras) sum += e;
-            _lev.ReturnUnsent(sum);
-        }
+        long sum = 0, trim = 0;
+        foreach (int e in _bufferExtras) sum += e;
+        foreach (int t in _bufferTrim) trim += t;
+        _trimApplied -= trim;
+        _lev?.ReturnUnsent(sum - trim);
         _buffer.Clear();
         _bufferExtras.Clear();
+        _bufferTrim.Clear();
     }
 
-    private async Task AddCommandAsync(StepCommand cmd, int extraZ, CancellationToken estop)
+    private async Task AddCommandAsync(StepCommand cmd, int extraZ, int trim, CancellationToken estop)
     {
         _buffer.Add(cmd);
         _bufferExtras.Add(extraZ);
+        _bufferTrim.Add(trim);
         if (_buffer.Count == 3)
             await SendBufferAsync(estop).ConfigureAwait(false);
     }
@@ -385,6 +409,7 @@ public sealed class JobRunner : IJobInfo
         {
             _buffer.Add(new StepCommand(0, 0, 0, SpindleFlag()));
             _bufferExtras.Add(0);
+            _bufferTrim.Add(0);
         }
         await SendBufferAsync(estop).ConfigureAwait(false);
     }
@@ -397,6 +422,7 @@ public sealed class JobRunner : IJobInfo
         {
             foreach (int e in _bufferExtras) _ackedExtraZ += e;
             _bufferExtras.Clear();
+            _bufferTrim.Clear();
         }
         else
         {
@@ -697,7 +723,9 @@ public sealed class JobRunner : IJobInfo
         // alturas (referido al toque en X0 Y0) se aplica de nuevo desde cero
         _buffer.Clear();
         _bufferExtras.Clear();
+        _bufferTrim.Clear();
         _ackedExtraZ = 0;
+        _trimApplied = 0; // la profundidad extra se vuelve a aplicar sobre el Z0 nuevo
         _lev = _lev?.Fresh();
         _gen = _m.Position;
         _planner.Reset();

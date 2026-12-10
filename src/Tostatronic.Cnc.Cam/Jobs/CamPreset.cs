@@ -66,7 +66,10 @@ public static class CamPresetStore
         {
             Name = "V-bit ancho efectivo 0.3",
             ToolMm = 0.3,
-            StepMm = 0.25,
+            // 0.15 y no 0.25: con 0.25 las dos pasadas solo se traslapaban 0.05 mm si el corte
+            // medía 0.3 justos; como el corte real a 0.10 de profundidad es más angosto (≈0.2),
+            // quedaba un hilo de cobre sin fresar entre una pasada y la otra
+            StepMm = 0.15,
         },
         new CamPreset
         {

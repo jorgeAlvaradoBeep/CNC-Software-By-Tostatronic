@@ -88,7 +88,7 @@ public partial class ProduccionViewModel
     [RelayCommand]
     private void ElegirCarpeta()
     {
-        var dlg = new OpenFolderDialog { Title = "Carpeta con los Gerber y los barrenos" };
+        var dlg = new OpenFolderDialog { Title = "Carpeta con los Gerber y los barrenos, o con solo los programas .nc" };
         if (dlg.ShowDialog() == true) OrigenRuta = dlg.FolderName;
     }
 

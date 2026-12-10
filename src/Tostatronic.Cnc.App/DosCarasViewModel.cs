@@ -90,6 +90,11 @@ public partial class DosCarasViewModel : ObservableObject
 
     [ObservableProperty] private int step = 1;
     [ObservableProperty] private int firstFaceIndex; // 0 = primero la inferior, 1 = primero la superior
+    /// <summary>0 = automática (gira solo si así cabe), 1 = sin girar, 2 = girada 90°. Solo se cambia en el paso 1.</summary>
+    [ObservableProperty] private int orientationIndex;
+    /// <summary>Cómo queda la placa sobre la CNC con la orientación elegida, y si cabe.</summary>
+    [ObservableProperty] private string sizeText = "";
+    [ObservableProperty] private bool doesNotFit;
     [ObservableProperty] private double calDiameterMm = TwoSidedJob.DefaultDiameterMm;
     [ObservableProperty] private string outputFolder = "";
     [ObservableProperty] private string stepTitle = "";
@@ -118,6 +123,7 @@ public partial class DosCarasViewModel : ObservableObject
         _options = options;
         this.outputFolder = outputFolder;
         firstFaceIndex = 0;
+        orientationIndex = IndexOf(options.Rotation);
 
         if (!TryRestoreSession())
         {
@@ -131,6 +137,27 @@ public partial class DosCarasViewModel : ObservableObject
     private static string FaceName(BoardFace f) => f == BoardFace.Bottom ? "inferior" : "superior";
     private string FirstName => FaceName(FirstFace);
     private string SecondName => FaceName(TwoSidedJob.Other(FirstFace));
+
+    private static int IndexOf(RotationMode r) => r switch { RotationMode.None => 1, RotationMode.Rotate90 => 2, _ => 0 };
+
+    /// <summary>Cambio de orientación (paso 1): los barrenos siguen en el mismo lugar del diseño; todo lo demás se rehace.</summary>
+    partial void OnOrientationIndexChanged(int value)
+    {
+        if (_restoring) return;
+        _options.Rotation = value switch { 1 => RotationMode.None, 2 => RotationMode.Rotate90, _ => RotationMode.Auto };
+        Regenerate(resetCalibration: true);
+        ApplyStep(refit: true);
+    }
+
+    private void UpdateSizeText()
+    {
+        if (First is not { } r) { SizeText = ""; DoesNotFit = false; return; }
+        DoesNotFit = !r.FitsMachine;
+        SizeText = $"{r.WidthMm.ToString("0.0", Inv)} mm en X por {r.HeightMm.ToString("0.0", Inv)} mm en Y sobre la CNC " +
+                   (r.Rotated ? "(girada 90°)" : "(sin girar)") +
+                   $" · recorrido {_options.TravelXMm.ToString("0", Inv)} × {_options.TravelYMm.ToString("0", Inv)} mm" +
+                   (r.FitsMachine ? "" : " · NO CABE así");
+    }
 
     // ---- generación ----
 
@@ -158,6 +185,7 @@ public partial class DosCarasViewModel : ObservableObject
             First = Second = null;
             WarningsText = "⚠ " + ex.Message;
         }
+        UpdateSizeText();
     }
 
     private void RebuildPoints()
@@ -474,7 +502,8 @@ public partial class DosCarasViewModel : ObservableObject
                  "máquina sepa dónde quedó.\n\n" +
                  "1. Revisa que estén cerca de las esquinas, bien separados y sin estorbar a ningún componente. Para mover " +
                  "uno: clic sobre él lo quita y clic en un lugar libre pone otro. Máximo 4, mínimo 2.\n" +
-                 "2. Elige con qué cara empezar y la carpeta donde se guardan los archivos.\n" +
+                 "2. Elige con qué cara empezar, la orientación (si la baquelita no cabe o te acomoda mejor, gírala 90°: " +
+                 "tendrás que sujetarla girada también en la máquina) y la carpeta donde se guardan los archivos.\n" +
                  "3. Pulsa «Guardar cara 1 y seguir».",
             2 => $"1. Sujeta la placa con el cobre {first.ToUpperInvariant()} hacia arriba.\n" +
                  "2. Fija X0 Y0 en la esquina inferior izquierda y Z0 tocando el cobre con la V-bit.\n" +
@@ -665,6 +694,7 @@ public partial class DosCarasViewModel : ObservableObject
     /// <summary>Retoma la sesión guardada junto a los .nc, si es de esta misma placa.</summary>
     private bool TryRestoreSession()
     {
+        var rotationAlAbrir = _options.Rotation;
         try
         {
             if (!Directory.Exists(OutputFolder) || !File.Exists(SessionPath)) return false;
@@ -678,12 +708,17 @@ public partial class DosCarasViewModel : ObservableObject
             _restoring = true;
             CalDiameterMm = chosen[0].Diameter;
             FirstFaceIndex = s.FirstFaceIndex == 1 ? 1 : 0;
+            // la orientación con la que ya se fresó la cara 1 manda sobre la que se pidió al abrir
+            _options.Rotation = s.Rotated ? RotationMode.Rotate90 : RotationMode.None;
+            OrientationIndex = IndexOf(_options.Rotation);
             _chosen = chosen;
             Regenerate(resetCalibration: true);
             if (First == null || _cal == null || First.Rotated != s.Rotated)
             {
+                _options.Rotation = rotationAlAbrir;
+                OrientationIndex = IndexOf(rotationAlAbrir);
                 _restoring = false;
-                return false; // otra orientación: las medidas ya no corresponden
+                return false; // no se pudo regenerar igual: las medidas ya no corresponden
             }
             foreach (var m in s.Measured)
             {
@@ -707,6 +742,8 @@ public partial class DosCarasViewModel : ObservableObject
         }
         catch (Exception)
         {
+            _options.Rotation = rotationAlAbrir;
+            OrientationIndex = IndexOf(rotationAlAbrir);
             _restoring = false;
             return false;
         }

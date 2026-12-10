@@ -40,6 +40,7 @@ public sealed class GrblJob : IJobInfo
     private LevelingMap? _map;
     private double _lastOff;
     private double _segMm = 1.0;
+    private double _trimSent;             // profundidad extra que ya lleva la última Z mandada (mm)
 
     private volatile bool _holdPaused;
     private volatile bool _stopRequested;
@@ -154,6 +155,8 @@ public sealed class GrblJob : IJobInfo
 
             if (_map != null)
                 _m.RaiseLog($"Calibración de altura aplicada al trabajo ({_map.OffsetCount} puntos, tramos de {_segMm:0.#} mm).");
+            if (_m.ExtraDepthMm != 0)
+                _m.RaiseLog($"Ajuste de profundidad aplicado al trabajo: {ExtraDepth.Describe(_m.ExtraDepthMm)}.");
             if (_m.Settings.AutoSpindle)
                 await SpindleOnAsync(_m.DefaultSpindleRpm, spinUp: true, estop).ConfigureAwait(false);
 
@@ -269,10 +272,17 @@ public sealed class GrblJob : IJobInfo
                 }
                 else
                 {
+                    // la profundidad extra baja toda la Z; si cambió desde la última Z mandada,
+                    // este movimiento lleva Z aunque la línea no la traiga
+                    double trim = _m.ExtraDepthMm;
                     var sb = new StringBuilder(rapid ? "G0" : "G1");
                     if (line.X is double x) sb.Append(" X").Append(N(x));
                     if (line.Y is double y) sb.Append(" Y").Append(N(y));
-                    if (line.Z is double z) sb.Append(" Z").Append(N(z));
+                    if (line.Z != null || trim != _trimSent)
+                    {
+                        sb.Append(" Z").Append(N(tz - trim));
+                        _trimSent = trim;
+                    }
                     if (!rapid) AppendFeed(sb);
                     await SendAsync(sb.ToString(), ct).ConfigureAwait(false);
                 }
@@ -298,9 +308,14 @@ public sealed class GrblJob : IJobInfo
                 }
                 else
                 {
+                    double trim = _m.ExtraDepthMm;
                     var sb = new StringBuilder(cw ? "G2" : "G3");
                     sb.Append(" X").Append(N(tx)).Append(" Y").Append(N(ty));
-                    if (Math.Abs(tz - _z) > 1e-9) sb.Append(" Z").Append(N(tz));
+                    if (Math.Abs(tz - _z) > 1e-9 || trim != _trimSent)
+                    {
+                        sb.Append(" Z").Append(N(tz - trim));
+                        _trimSent = trim;
+                    }
                     sb.Append(" I").Append(N(line.I!.Value)).Append(" J").Append(N(line.J!.Value));
                     AppendFeed(sb);
                     await SendAsync(sb.ToString(), ct).ConfigureAwait(false);
@@ -407,8 +422,10 @@ public sealed class GrblJob : IJobInfo
         {
             double t = (double)k / n;
             double x = _x + dx * t, y = _y + dy * t, z = _z + dz * t;
+            double trim = _m.ExtraDepthMm;
+            _trimSent = trim;
             var sb = new StringBuilder(rapid ? "G0" : "G1");
-            sb.Append(" X").Append(N(x)).Append(" Y").Append(N(y)).Append(" Z").Append(N(z + Offset(x, y)));
+            sb.Append(" X").Append(N(x)).Append(" Y").Append(N(y)).Append(" Z").Append(N(z + Offset(x, y) - trim));
             if (!rapid) AppendFeed(sb);
             await SendAsync(sb.ToString(), ct).ConfigureAwait(false);
         }
@@ -560,6 +577,7 @@ public sealed class GrblJob : IJobInfo
         // la posición nominal sigue desde aquí: X0 Y0 y la Z segura sobre el Z0 nuevo
         double retract = Math.Max(0.5, s.ToolChangeRetractMm);
         _x = 0; _y = 0; _z = retract;
+        _trimSent = 0;          // está en la Z segura sin profundidad extra: la siguiente Z la vuelve a llevar
         _sentFeed = double.NaN; // el G38.3 dejó en GRBL el F de la sonda: el siguiente corte manda su F
         _m.SetStatus(MachineStatus.Ejecutando);
         await SpindleOnAsync(_programRpm > 0 ? _programRpm : _m.DefaultSpindleRpm, spinUp: true, ct).ConfigureAwait(false);

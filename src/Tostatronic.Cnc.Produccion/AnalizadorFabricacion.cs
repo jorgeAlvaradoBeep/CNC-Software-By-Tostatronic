@@ -14,7 +14,10 @@ public static class AnalizadorFabricacion
     /// <summary>Cuántas coordenadas se listan en un mensaje.</summary>
     private const int MaxLugares = 5;
 
-    /// <param name="zipOCarpeta">ZIP de fabricación o carpeta con los Gerber y el taladro.</param>
+    /// <param name="zipOCarpeta">
+    /// ZIP de fabricación o carpeta con los Gerber y el taladro. También una carpeta (o ZIP) con solo los programas
+    /// de CNC ya hechos (.nc): ver <see cref="AnalizadorProgramas"/>.
+    /// </param>
     /// <param name="cfg">Reglas y tiempos del taller.</param>
     /// <param name="preset">Parámetros de maquinado; null = el preset probado de siempre (V-bit, ancho efectivo 0.2).</param>
     /// <param name="carasForzadas">1 o 2 para cotizar a esa cantidad de caras sin importar lo que traiga la placa; null = automático.</param>
@@ -36,6 +39,9 @@ public static class AnalizadorFabricacion
                     "Revisa la ruta: debe ser el ZIP de fabricación o la carpeta con los Gerber."));
                 return a;
             }
+            // carpeta (o ZIP) con solo los programas de CNC ya hechos: se registran tal cual, sin generar nada
+            if (AnalizadorProgramas.LeerSoloProgramas(zipOCarpeta) is { Count: > 0 } programas)
+                return AnalizadorProgramas.Analizar(zipOCarpeta, programas, cfg, carasForzadas);
             board = BoardLoader.LoadPath(zipOCarpeta);
         }
         catch (Exception ex)

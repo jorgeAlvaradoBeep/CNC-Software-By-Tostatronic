@@ -53,6 +53,8 @@ public static class ReporteCliente
         ArgumentNullException.ThrowIfNull(a);
         return a.Barrenos.Count == 0
             ? "sin barrenos"
-            : string.Join(", ", a.Barrenos.Select(b => $"{Formato.Num(b.DiametroMm, "0.0##")} mm × {b.Cantidad}"));
+            : string.Join(", ", a.Barrenos.Select(b => b.DiametroMm > 0
+                ? $"{Formato.Num(b.DiametroMm, "0.0##")} mm × {b.Cantidad}"
+                : $"diámetro desconocido × {b.Cantidad}")); // programas ya hechos que no dicen su broca
     }
 }

@@ -173,9 +173,9 @@ Plan original:
 - Pendiente: aplicar el mapa de alturas vigente al repaso (hoy se recalibra o se corre sin mapa),
   atajos de teclado, historial de archivos, chequeos previos al envío.
 
-### Fase H — Brocas por diámetro real, archivo único con cambio de herramienta, módulo Producción y servidor remoto ✅ implementado 2026-12-07 (versión 1.2.0, en preparación)
+### Fase H — Brocas por diámetro real, archivo único con cambio de herramienta, módulo Producción y servidor remoto ✅ implementado 2026-12-07 (versión 1.2.0, publicada el 2026-12-10)
 
-> **Estado:** hecho y probado con 282 pruebas automáticas y simuladores. **El cambio de herramienta con toque automático de Z no se ha probado en una máquina real.** La ventana de Producción existe y se recorrió en pantalla con datos de ejemplo, pero **no se ha ejercitado con un trabajo real de punta a punta en la máquina**. El modo de servidor remoto **no se ha probado contra un servidor real**. Detalle para publicar: [`handoff/1.2.0.md`](handoff/1.2.0.md).
+> **Estado:** hecho y probado con 296 pruebas automáticas y simuladores. **El cambio de herramienta con toque automático de Z no se ha probado en una máquina real.** La ventana de Producción existe y se recorrió en pantalla con datos de ejemplo, pero **no se ha ejercitado con un trabajo real de punta a punta en la máquina**. El modo de servidor remoto **no se ha probado contra un servidor real**. Detalle para publicar: [`handoff/1.2.0.md`](handoff/1.2.0.md).
 
 - **Brocas con su diámetro real.** `CamGenerator.BitFor` ya no agrupa a 0.8 / 1.0 / 1.2: la broca es el diámetro del archivo de taladro redondeado a milésimas, y cada una sale en su propio archivo (`_2_barrenos_0_889mm.nc`). «Broca única» sigue. Probado con una placa real de Altium de 8 diámetros. Cambian los nombres de archivo.
 - **Un solo G-code** (`CamPreset.SingleFile`, `--un-archivo`): `<placa>_completo.nc` con el aislamiento y una broca tras otra (de la más fina a la más gruesa), un `M6` por broca (cada uno seguido de un `M0`, para que también pause el programa original de Wegstr); el contorno aparte. Solo una cara.

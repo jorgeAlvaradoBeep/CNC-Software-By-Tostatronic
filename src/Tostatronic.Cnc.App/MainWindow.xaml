@@ -280,6 +280,27 @@
                                 <TextBlock Text="{Binding LevelingText}" VerticalAlignment="Center"
                                            Foreground="{StaticResource AccentBrush}" FontFamily="Consolas"/>
                             </StackPanel>
+                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
+                                        ToolTip="Si después de calibrar ves que no marca bien el cobre, baja el corte de 0.01 en 0.01 mm; si corta de más, súbelo (▲ = más arriba que lo calibrado). Funciona con el trabajo corriendo o en pausa (se aplica desde los siguientes movimientos) y mueve toda la Z del trabajo, como si Z0 estuviera más abajo o más arriba. Avisa al bajar más de 0.05 mm; el tope es 0.30 mm hacia cada lado. No se guarda: al abrir el programa empieza en 0.">
+                                <TextBlock Text="Profundidad extra:" VerticalAlignment="Center" Foreground="{StaticResource MutedBrush}"/>
+                                <TextBlock Text="{Binding ExtraDepthText}" VerticalAlignment="Center" Margin="8,0,0,0" Width="76"
+                                           FontFamily="Consolas" FontWeight="Bold">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{StaticResource MutedBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding HasExtraDepth}" Value="True">
+                                                    <Setter Property="Foreground" Value="{StaticResource WarnBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                                <Button Content="▼ Bajar 0.01" Height="30" Focusable="False" Command="{Binding DeeperCutCommand}"/>
+                                <Button Content="▲ Subir 0.01" Height="30" Margin="8,0,0,0" Focusable="False" Command="{Binding ShallowerCutCommand}"/>
+                                <Button Content="Quitar" Height="30" Margin="8,0,0,0" Focusable="False" Command="{Binding ResetExtraDepthCommand}"
+                                        IsEnabled="{Binding HasExtraDepth}"/>
+                            </StackPanel>
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <CheckBox Content="Cambio de herramienta con toque automático de Z" VerticalAlignment="Center"
                                           IsChecked="{Binding AutoToolChange}"
